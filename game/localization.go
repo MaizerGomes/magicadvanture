@@ -85,13 +85,13 @@ func TranslateActionDescription(lang, desc string) string {
 	}
 
 	trimmed := strings.TrimSpace(desc)
+	if translated, ok := exactTranslations[trimmed]; ok {
+		return translated
+	}
 	for _, rule := range actionRules {
 		if strings.HasPrefix(trimmed, rule.prefix) {
 			return rule.apply(trimmed)
 		}
-	}
-	if translated, ok := exactTranslations[trimmed]; ok {
-		return translated
 	}
 	return desc
 }

@@ -1,6 +1,6 @@
 # <img src="logo.svg" width="48"> Magic Adventure
 
-A terminal RPG built in Go that blends classic text adventure mechanics with modern features. Play solo offline or join friends in shared party quests.
+A terminal RPG built in Go, created by Dante Gomes. It runs offline and in English or Portuguese.
 
 [![Release](https://img.shields.io/github/v/release/MaizerGomes/magicadvanture)](https://github.com/MaizerGomes/magicadvanture/releases)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](https://github.com/MaizerGomes/magicadvanture/releases)
@@ -16,15 +16,14 @@ A terminal RPG built in Go that blends classic text adventure mechanics with mod
 - **Turn-Based Combat** — Strategic battles with health bars, damage calculation, and combat status effects
 - **Progressive Leveling** — Earn XP, gold, and skill points to strengthen your hero
 
-### Online & Multiplayer
-- **Party Quests** — Team up with friends for Monster Hunt, Void Expedition, Frost Pact, and Sun Covenant
-- **Dungeon Phases** — Multi-stage party dungeons with coordinated strikes
-- **Chat & Social** — Room chat, whispers, party invites, and notifications
-- **MongoDB Backend** — Optional online persistence when `MONGO_URI` is configured
+### Learning and Guidance
+- **Quizzes that adapt** — a built-in question bank that gets harder as you improve and brings back what you missed
+- **Guide** — a "what should I do next?" hint, a quest journal and a world map
 
-### AI Assistant
-- **Wise Man** — In-game AI helper with Gemini or Cloudflare integration
-- **Contextual Guidance** — Get hints and lore without leaving the game
+### Online
+- **Who is around**, a few ready-made phrases to say (no free typing), and a weekly quiz leaderboard
+- **Wise Man** — AI hints with no setup; you can still use your own Gemini or Cloudflare key
+- No accounts, and no passwords or keys inside the game. Set `MAGIC_ADVENTURE_SERVER=off` to play fully offline.
 
 ---
 
@@ -50,7 +49,7 @@ go run .
 magicadventure
 ```
 
-First run creates `magicadventure.db` locally. Configure via environment or `.env` file.
+Characters are saved in your user config folder (or in `./magicadventure.db` if one already exists there).
 
 ---
 
@@ -58,19 +57,12 @@ First run creates `magicadventure.db` locally. Configure via environment or `.en
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `MAGIC_ADVENTURE_DB_PATH` | Path to sqlite database | `./magicadventure.db` |
-| `MONGO_URI` | MongoDB connection for online features | (offline mode) |
-| `MONGO_DB_NAME` | Mongo database name | `magicadventure_online` |
-| `WISEMAN_AI_PROVIDER` | AI provider: `gemini`, `cloudflare`, `legacy` | - |
-| `WISEMAN_AI_KEY` | API key for the wise man | - |
+| `MAGIC_ADVENTURE_DB_PATH` | Path to the save file | user config folder |
+| `MAGIC_ADVENTURE_SERVER` | Online service address, or `off` | the public service |
+| `WISEMAN_AI_PROVIDER` | Your own AI provider: `gemini`, `cloudflare`, `legacy` | - |
+| `WISEMAN_AI_KEY` | API key for your own provider | - |
 
-Create a `.env` file in the project root:
-
-```bash
-MONGO_URI=mongodb://localhost:27017
-WISEMAN_AI_PROVIDER=gemini
-WISEMAN_AI_KEY=your-api-key-here
-```
+The online service is a small Cloudflare Worker in [`server/`](server/): `npx wrangler dev` to run it, `./test.sh` to check it, `npx wrangler deploy` to publish it.
 
 ---
 
@@ -94,7 +86,7 @@ GOOS=windows GOARCH=amd64 go build -o magicadventure.exe .
 ## Game Guide
 
 ### Progression
-1. **Village** — Start your journey, visit the tavern and shops
+1. **Village** — Start your journey, visit the shop and the garden
 2. **Forest** — Gather resources, fight initial enemies
 3. **River & Harbor** — Access water-based content and trading
 4. **Lighthouse & Tide Caves** —Mid-game challenges
@@ -108,8 +100,8 @@ GOOS=windows GOARCH=amd64 go build -o magicadventure.exe .
 
 ### Tips
 - Save often (the game auto-saves after each room)
-- Party quests scale with group size
-- Check the Settings menu to configure the wise man
+- Open the Guide when you are stuck
+- Visit the Wise Man to ask him a question
 
 ---
 

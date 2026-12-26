@@ -4,12 +4,11 @@ Created by Dante Gomes with assistance from Gemini and Codex.
 
 This guide explains the core loop, progression, and the main systems that matter while playing.
 
-## 0. Storage Model
+## 0. Storage and Online
 
-- sqlite stores local save data, offline relic inventory, and other state the game needs to run without internet.
-- Mongo stores the optional multiplayer layer: player presence, room chat, whispers, room events, party invitations, party follow/join actions, party heals, party rally buffs, party guards, party quests, party quest logs, party dungeon phases, quest cooldowns, and relic trading.
-- Wise man AI settings are stored locally in sqlite after you configure them in-game. The setup flow can open the provider page in your browser, then wait for you to paste the key in the terminal.
-- If Mongo is unreachable, the game automatically falls back to offline mode.
+- Characters are saved on your computer and the game works without internet.
+- When online, other players can see your character name and room. You can only say ready-made phrases.
+- `MAGIC_ADVENTURE_SERVER=off` turns everything online off.
 
 ## 1. Start
 
@@ -24,8 +23,9 @@ This guide explains the core loop, progression, and the main systems that matter
 - Explore biomes to find resources, bosses, and story triggers.
 - Buy gear and healing items in the shop.
 - Save progress happens automatically after actions and major transitions.
-- If online mode is active, you can also see nearby players, chat in the room, whisper directly, broadcast room events, form a party, invite nearby players, share a party heal, rally the party for combat buffs, raise a party guard, start a party quest, open the party quest log, enter party dungeon phases, follow your party leader, trade relics, and open the notifications inbox for pending interactions.
-- If the wise man is configured, you can ask him for clues in the Sage Hut. If he is not configured or the provider is unavailable, he falls back to a humorous offline reply.
+- If online, you see who is nearby, can say a ready-made phrase and compete on the weekly quiz leaderboard.
+- The Guide menu gives a hint about what to do next, your quest journal and a map.
+- Visit the Wise Man to ask him a question.
 - The game also remembers the last action result and shows it again on the next screen so you do not miss important text.
 
 ## 3. Combat
@@ -51,16 +51,13 @@ This guide explains the core loop, progression, and the main systems that matter
 - Arctic: Ice Crystal path.
 - Harbor: gateway to the lighthouse, moonwell, and tide caves.
 - Sage Hut: the wise man's home, the Moon Pearl offering point, and the Triptych Blessing turn-in.
-- Settings: reconfigure the wise man AI provider or key at any time.
+- Settings: change the language.
 - Lighthouse: a clue-bearing lookout and a small reward stop.
 - Tide Caves: the Moon Pearl side quest and the guardian fight.
 - Old Ruins: hidden tablets that reveal one third of the Triptych quest.
 - Moonwell: a glowing hidden spring that grants another Triptych sign.
 - Observatory: a mountain lookout that completes the last Triptych sign.
 - Void / Binary Sea: late-game glitch route.
-- Party quest lines: Monster Hunt, Void Expedition, Frost Pact, and Sun Covenant each have multiple phases, distinct dungeon branches, shared rewards, quest-specific relic bonuses, and coordinated boss fights.
-- Party quest boards enter a short cooldown after completion so the same reward chain cannot be farmed immediately.
-
 ## 6. Practical Advice
 
 - Buy a sword early.

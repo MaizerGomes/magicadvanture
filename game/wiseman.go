@@ -46,125 +46,12 @@ type EducationalChallenge struct {
 }
 
 type WiseManService struct {
-	Store *Store
+	Store  *Store
+	Online *OnlineService
 }
 
 func NewWiseManService(store *Store) *WiseManService {
 	return &WiseManService{Store: store}
-}
-
-func (w *WiseManService) GenerateEducationalChallenge(gs *GameState) (EducationalChallenge, error) {
-	if w.Configured() {
-		prompt := "Generate a multiple-choice educational question for a 9-year-old child. " +
-			"Subjects can be math, history, science, or geography. " +
-			"Format: Return ONLY a raw JSON object with 'question' (string), 'options' (array of 4 strings), 'correct_index' (number 0-3), and 'correct_answer' (string matching the option). " +
-			"Do not include any other text or markdown blocks."
-
-		if NormalizeLanguage(gs.Language) == LanguagePortuguese {
-			prompt = "Gere uma pergunta educacional de múltipla escolha para uma criança de 9 anos. " +
-				"Os assuntos podem ser matemática, história, ciência ou geografia. " +
-				"Formato: Retorne APENAS um objeto JSON bruto com 'question' (string), 'options' (array de 4 strings), 'correct_index' (número 0-3) e 'correct_answer' (string correspondente à opção). " +
-				"Não inclua nenhum outro texto ou blocos de markdown."
-		}
-
-		response, err := w.Ask(gs, prompt)
-		if err == nil {
-			clean := strings.TrimSpace(response)
-			clean = strings.TrimPrefix(clean, "```json")
-			clean = strings.TrimPrefix(clean, "```")
-			clean = strings.TrimSuffix(clean, "```")
-			clean = strings.TrimSpace(clean)
-
-			var challenge EducationalChallenge
-			if err := json.Unmarshal([]byte(clean), &challenge); err == nil && len(challenge.Options) == 4 {
-				return challenge, nil
-			}
-		}
-	}
-
-	// Fallback to hardcoded list if AI fails or is not configured
-	lang := gs.Language
-	challenges := []EducationalChallenge{
-		{
-			Question:      "What is 12 + 15?",
-			Options:       []string{"25", "27", "30", "22"},
-			CorrectIndex:  1,
-			CorrectAnswer: "27",
-		},
-		{
-			Question:      "How many planets are in our solar system?",
-			Options:       []string{"7", "8", "9", "10"},
-			CorrectIndex:  1,
-			CorrectAnswer: "8",
-		},
-		{
-			Question:      "What is 8 x 7?",
-			Options:       []string{"42", "54", "56", "64"},
-			CorrectIndex:  2,
-			CorrectAnswer: "56",
-		},
-		{
-			Question:      "Who was the first person to walk on the moon?",
-			Options:       []string{"Buzz Aldrin", "Yuri Gagarin", "Neil Armstrong", "John Glenn"},
-			CorrectIndex:  2,
-			CorrectAnswer: "Neil Armstrong",
-		},
-		{
-			Question:      "What is 100 - 37?",
-			Options:       []string{"63", "73", "53", "67"},
-			CorrectIndex:  0,
-			CorrectAnswer: "63",
-		},
-		{
-			Question:      "Which is the largest ocean on Earth?",
-			Options:       []string{"Atlantic", "Indian", "Arctic", "Pacific"},
-			CorrectIndex:  3,
-			CorrectAnswer: "Pacific",
-		},
-	}
-
-	if NormalizeLanguage(lang) == LanguagePortuguese {
-		challenges = []EducationalChallenge{
-			{
-				Question:      "Quanto é 12 + 15?",
-				Options:       []string{"25", "27", "30", "22"},
-				CorrectIndex:  1,
-				CorrectAnswer: "27",
-			},
-			{
-				Question:      "Quantos planetas existem no nosso sistema solar?",
-				Options:       []string{"7", "8", "9", "10"},
-				CorrectIndex:  1,
-				CorrectAnswer: "8",
-			},
-			{
-				Question:      "Quanto é 8 x 7?",
-				Options:       []string{"42", "54", "56", "64"},
-				CorrectIndex:  2,
-				CorrectAnswer: "56",
-			},
-			{
-				Question:      "Quem foi a primeira pessoa a caminhar na lua?",
-				Options:       []string{"Buzz Aldrin", "Yuri Gagarin", "Neil Armstrong", "John Glenn"},
-				CorrectIndex:  2,
-				CorrectAnswer: "Neil Armstrong",
-			},
-			{
-				Question:      "Quanto é 100 - 37?",
-				Options:       []string{"63", "73", "53", "67"},
-				CorrectIndex:  0,
-				CorrectAnswer: "63",
-			},
-			{
-				Question:      "Qual é o maior oceano da Terra?",
-				Options:       []string{"Atlântico", "Índico", "Ártico", "Pacífico"},
-				CorrectIndex:  3,
-				CorrectAnswer: "Pacífico",
-			},
-		}
-	}
-
-	return challenges[time.Now().UnixNano()%int64(len(challenges))], nil
 }
 
 func (w *WiseManService) GenerateMillionaireChallenge(gs *GameState) (EducationalChallenge, error) {
@@ -196,17 +83,11 @@ func (w *WiseManService) GenerateMillionaireChallenge(gs *GameState) (Educationa
 		}
 	}
 
-	// Fallback
-	return EducationalChallenge{
-		Question:      "Which element has the atomic number 1?",
-		Options:       []string{"Helium", "Hydrogen", "Oxygen", "Lithium"},
-		CorrectIndex:  1,
-		CorrectAnswer: "Hydrogen",
-	}, nil
+	return EducationalChallenge{}, errors.New("no ai question available")
 }
 
 func (w *WiseManService) AskWiseManWithSearch(gs *GameState, question string) (string, error) {
-	if !w.Configured() {
+	if !w.Ready() {
 		return "", errors.New("wise man ai is not configured")
 	}
 
@@ -271,6 +152,11 @@ func (w *WiseManService) ClearConfig() error {
 func (w *WiseManService) Configured() bool {
 	cfg, err := w.LoadConfig()
 	return err == nil && cfg != nil && cfg.Enabled && strings.TrimSpace(cfg.Provider) != ""
+}
+
+// Ready reports whether the wise man can answer, with the player's own key or through the game service.
+func (w *WiseManService) Ready() bool {
+	return w != nil && (w.Configured() || w.Online.Enabled())
 }
 
 func (w *WiseManService) EnsureConfigured(reader *bufio.Reader) (string, error) {
@@ -372,6 +258,9 @@ func (w *WiseManService) Ask(gs *GameState, question string) (string, error) {
 		return "", err
 	}
 	if cfg == nil || !cfg.Enabled {
+		if w.Online.Enabled() && gs != nil {
+			return w.Online.AskWiseMan(gs, question)
+		}
 		return "", errors.New("wise man ai is not configured")
 	}
 
@@ -396,7 +285,7 @@ func (w *WiseManService) Farewell(gs *GameState) (string, error) {
 	if gs == nil {
 		return "", errors.New("game state is nil")
 	}
-	if !w.Configured() {
+	if !w.Ready() {
 		return "", errors.New("wise man ai is not configured")
 	}
 

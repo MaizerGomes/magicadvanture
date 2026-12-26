@@ -237,18 +237,14 @@ func ShowTutorial(lang string) {
 	fmt.Println(ColorCyan + ColorBold + TranslateText(lang, "=== HOW TO PLAY ===") + ColorReset)
 	fmt.Println("\n" + TranslateText(lang, "Welcome, adventurer! Magic Adventure is a multiplayer text RPG."))
 	fmt.Println(TranslateText(lang, "Created by Dante Gomes with assistance from Gemini and Codex."))
-	fmt.Println("\n1. " + ColorBold + TranslateText(lang, "Navigation") + ColorReset + ": " + TranslateText(lang, "Choose numbered options to move between locations."))
-	fmt.Println("2. " + ColorBold + TranslateText(lang, "Combat") + ColorReset + ": " + TranslateText(lang, "Fight monsters to earn XP and Gold. Your stats increase automatically."))
-	fmt.Println("3. " + ColorBold + TranslateText(lang, "Multiplayer") + ColorReset + ": " + TranslateText(lang, "You can see other online players and their locations."))
-	fmt.Println("4. " + ColorBold + TranslateText(lang, "Party Play") + ColorReset + ": " + TranslateText(lang, "Leaders can heal, rally, and guard the party for real combat advantages."))
-	fmt.Println("5. " + ColorBold + TranslateText(lang, "Party Quests") + ColorReset + ": " + TranslateText(lang, "Parties can start cooperative quests that reward stronger shared buffs."))
-	fmt.Println("6. " + ColorBold + TranslateText(lang, "Exploration") + ColorReset + ": " + TranslateText(lang, "The village, forest, river, harbor, lighthouse, tide caves, ruins, observatory, and sage hut all hide different rewards."))
-	fmt.Println("7. " + ColorBold + TranslateText(lang, "Wise Man") + ColorReset + ": " + TranslateText(lang, "You can wire him to Gemini or Cloudflare and reconfigure him later from the Settings menu."))
-	fmt.Println("8. " + ColorBold + TranslateText(lang, "Progression") + ColorReset + ": " + TranslateText(lang, "Buy items in the Shop and complete biomes to find the Dragon."))
+	fmt.Println("\n1. " + ColorBold + TranslateText(lang, "Navigation") + ColorReset + ": " + TranslateText(lang, "Numbers in the menus move you around, buy things and fight."))
+	fmt.Println("2. " + ColorBold + TranslateText(lang, "Chat") + ColorReset + ": " + TranslateText(lang, "Say hello to other players with ready-made phrases."))
+	fmt.Println("3. " + ColorBold + TranslateText(lang, "Quizzes") + ColorReset + ": " + TranslateText(lang, "Answer quizzes: they get harder as you get better."))
+	fmt.Println("4. " + ColorBold + TranslateText(lang, "Help") + ColorReset + ": " + TranslateText(lang, "Stuck? Open the Guide for a hint, your journal and the map."))
 	fmt.Println("\n" + ColorYellow + TranslateText(lang, "Tip: Keep an eye on your Health! Use Potions to stay alive.") + ColorReset)
 }
 
-func PrintHeader(gs *GameState, unreadNotifications int, lang string, wiseManStatus string) {
+func PrintHeader(gs *GameState, lang string, wiseManStatus string) {
 	fmt.Printf("%s=== %s %d | %s | %s %d ===%s\n", ColorCyan+ColorBold, TranslateText(lang, "Slot"), gs.ID, gs.PlayerName, TranslateText(lang, "Lvl"), gs.Level, ColorReset)
 	DrawHealthBar(TranslateText(lang, "Health"), gs.Health, gs.MaxHealth, ColorGreen)
 	DrawHealthBar(TranslateText(lang, "Exp   "), gs.Experience, gs.RequiredXP, ColorBlue)
@@ -304,11 +300,6 @@ func PrintHeader(gs *GameState, unreadNotifications int, lang string, wiseManSta
 
 	fmt.Printf("%s: %s%d%s | %s: %s%d%s | %s: [%s]\n", TranslateText(lang, "Gold"), ColorYellow, gs.Gold, ColorReset, TranslateText(lang, "SP"), ColorCyan, gs.SkillPoints, ColorReset, TranslateText(lang, "Items"), inventoryStr)
 	fmt.Printf("%s: %s%s%s\n", TranslateText(lang, "Location"), ColorBlue, TranslateRoomDescription(lang, gs.CurrentRoomID, gs.CurrentRoomID), ColorReset)
-	if unreadNotifications > 0 {
-		fmt.Printf("%s%s:%s %d %s\n", ColorCyan, TranslateText(lang, "Inbox"), ColorReset, unreadNotifications, TranslateText(lang, "unread notification(s)"))
-	} else {
-		fmt.Printf("%s%s:%s %s\n", ColorCyan, TranslateText(lang, "Inbox"), ColorReset, TranslateText(lang, "empty"))
-	}
 	if gs.PartySupport > 0 {
 		fmt.Printf("%s%s:%s +%d %s\n", ColorBlue, TranslateText(lang, "Party bonus"), ColorReset, gs.PartySupport*5, TranslateText(lang, "damage per hit"))
 	}

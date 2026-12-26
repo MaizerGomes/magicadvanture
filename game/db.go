@@ -1,12 +1,13 @@
 package game
 
 import (
+	"database/sql"
+	_ "modernc.org/sqlite"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
+		"path/filepath"
 	"strings"
 	"time"
 )
@@ -62,15 +63,29 @@ type sqliteSaveRecord struct {
 	MonsterCombatTurns   int    `json:"monster_combat_turns"`
 	OnlineID             string `json:"online_id"`
 	OnlineRelics         string `json:"online_relics"`
+	Flags                string `json:"flags"`
 	LastNotificationSeen int64  `json:"last_notification_seen"`
 	LastActionMessage    string `json:"last_action_message"`
 	LastSeen             int64  `json:"last_seen"`
 }
 
+// defaultSavePath keeps an existing save in the current folder, otherwise uses the user's config folder
+// so the same characters appear wherever the game is started from.
+func defaultSavePath() string {
+	if _, err := os.Stat(DefaultSQLitePath); err == nil {
+		return DefaultSQLitePath
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return DefaultSQLitePath
+	}
+	return filepath.Join(dir, "magicadventure", DefaultSQLitePath)
+}
+
 func InitDB() (*Store, error) {
 	path := os.Getenv("MAGIC_ADVENTURE_DB_PATH")
 	if path == "" {
-		path = DefaultSQLitePath
+		path = defaultSavePath()
 	}
 
 	absPath, err := filepath.Abs(path)
@@ -162,6 +177,9 @@ CREATE TABLE IF NOT EXISTS app_settings (
 	if err := s.execSQL(schema); err != nil {
 		return err
 	}
+	if err := s.ensureColumn("flags", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
+		return err
+	}
 	if err := s.ensureColumn("online_id", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
@@ -238,14 +256,14 @@ func (s *Store) SetSetting(key, value string) error {
 	}
 
 	now := time.Now().Unix()
-	sql := fmt.Sprintf(`
+	query := fmt.Sprintf(`
 INSERT INTO app_settings (key, value, updated_at)
 VALUES (%s, %s, %d)
 ON CONFLICT(key) DO UPDATE SET
 	value = excluded.value,
 	updated_at = excluded.updated_at
 `, sqliteString(key), sqliteString(value), now)
-	return s.execSQL(sql)
+	return s.execSQL(query)
 }
 
 func (s *Store) GetSetting(key string) (string, error) {
@@ -290,7 +308,7 @@ func (s *Store) SaveGame(gs *GameState) error {
 	now := time.Now().Unix()
 	gs.LastSeen = now
 
-	sql := fmt.Sprintf(`
+	query := fmt.Sprintf(`
 INSERT INTO saves (
 	id, player_name, current_room_id, health, max_health, is_game_over, gold,
 	monster_health, is_troll_dead, is_beast_dead, is_frost_giant_dead,
@@ -300,7 +318,7 @@ INSERT INTO saves (
 	has_ruins_token, has_moon_charm, has_star_map, has_triptych_blessing, is_1x1x1x1_dead,
 	has_seen_tutorial, consecutive_wrong_answers, millionaire_points, lifeline_audience_used, lifeline_wiseman_used, millionaire_streak_id, player_combat_status, player_combat_turns, monster_combat_status, monster_combat_turns,
 	online_id, online_relics, last_seen, created_at, updated_at, last_notification_seen, last_action_message
-	, language
+	, language, flags
 )
 VALUES (
 	%d, %s, %s, %d, %d, %d, %d,
@@ -310,7 +328,7 @@ VALUES (
 	%d, %d, %d, %d, %d,
 	%d, %d, %d, %d, %d,
 	%d, %d, %d, %d, %d, %s, %s, %d, %s, %d,
-	%s, %s, %d, COALESCE((SELECT created_at FROM saves WHERE id = %d), %d), %d, %d, %s, %s
+	%s, %s, %d, COALESCE((SELECT created_at FROM saves WHERE id = %d), %d), %d, %d, %s, %s, %s
 )
 ON CONFLICT(id) DO UPDATE SET
 	player_name = excluded.player_name,
@@ -358,6 +376,7 @@ ON CONFLICT(id) DO UPDATE SET
 	last_notification_seen = excluded.last_notification_seen,
 	last_action_message = excluded.last_action_message,
 	language = excluded.language,
+	flags = excluded.flags,
 	last_seen = excluded.last_seen,
 	updated_at = excluded.updated_at
 `,
@@ -371,8 +390,8 @@ ON CONFLICT(id) DO UPDATE SET
 		boolToInt(gs.HasSunAmulet), boolToInt(gs.HasIceCrystal), boolToInt(gs.HasForsakenBlade), boolToInt(gs.HasMoonPearl), boolToInt(gs.HasSageBlessing),
 		boolToInt(gs.HasRuinsToken), boolToInt(gs.HasMoonCharm), boolToInt(gs.HasStarMap), boolToInt(gs.HasTriptychBlessing), boolToInt(gs.Is1x1x1x1Dead),
 		boolToInt(gs.HasSeenTutorial), gs.ConsecutiveWrongAnswers, gs.MillionairePoints, boolToInt(gs.LifelineAudienceUsed), boolToInt(gs.LifelineWiseManUsed), sqliteString(gs.MillionaireStreakID), sqliteString(gs.PlayerCombatStatus), gs.PlayerCombatTurns, sqliteString(gs.MonsterCombatStatus), gs.MonsterCombatTurns,
-		sqliteString(gs.OnlineID), sqliteString(mustJSON(gs.OnlineRelics)), gs.LastSeen, gs.ID, now, now, gs.LastNotificationSeen, sqliteString(gs.LastActionMessage), sqliteString(NormalizeLanguage(gs.Language)))
-	return s.execSQL(sql)
+		sqliteString(gs.OnlineID), sqliteString(mustJSON(gs.OnlineRelics)), gs.LastSeen, gs.ID, now, now, gs.LastNotificationSeen, sqliteString(gs.LastActionMessage), sqliteString(NormalizeLanguage(gs.Language)), sqliteString(mustJSON(gs.Flags)))
+	return s.execSQL(query)
 }
 
 func (s *Store) LoadSave(slotID int) (*GameState, error) {
@@ -388,7 +407,7 @@ SELECT id, player_name, current_room_id, health, max_health, is_game_over, gold,
 	has_sun_amulet, has_ice_crystal, has_forsaken_blade, has_moon_pearl, has_sage_blessing,
 	has_ruins_token, has_moon_charm, has_star_map, has_triptych_blessing, is_1x1x1x1_dead,
 	has_seen_tutorial, consecutive_wrong_answers, millionaire_points, lifeline_audience_used, lifeline_wiseman_used, millionaire_streak_id, language, player_combat_status, player_combat_turns, monster_combat_status, monster_combat_turns,
-	online_id, online_relics, last_notification_seen, last_action_message, last_seen
+	online_id, online_relics, flags, last_notification_seen, last_action_message, last_seen
 FROM saves
 WHERE id = %d`, slotID))
 	if err != nil {
@@ -413,7 +432,7 @@ SELECT id, player_name, current_room_id, health, max_health, is_game_over, gold,
 	has_sun_amulet, has_ice_crystal, has_forsaken_blade, has_moon_pearl, has_sage_blessing,
 	has_ruins_token, has_moon_charm, has_star_map, has_triptych_blessing, is_1x1x1x1_dead,
 	has_seen_tutorial, consecutive_wrong_answers, millionaire_points, lifeline_audience_used, lifeline_wiseman_used, millionaire_streak_id, language, player_combat_status, player_combat_turns, monster_combat_status, monster_combat_turns,
-	online_id, online_relics, last_notification_seen, last_action_message, last_seen
+	online_id, online_relics, flags, last_notification_seen, last_action_message, last_seen
 FROM saves
 ORDER BY last_seen DESC, id ASC`)
 	if err != nil {
@@ -440,7 +459,7 @@ SELECT id, player_name, current_room_id, health, max_health, is_game_over, gold,
 	has_garden_kit, has_meat, has_steel_sword, has_water, has_fur_coat,
 	has_sun_amulet, has_ice_crystal, has_forsaken_blade, has_moon_pearl, has_sage_blessing,
 	has_ruins_token, has_moon_charm, has_star_map, has_triptych_blessing, is_1x1x1x1_dead,
-	has_seen_tutorial, language, online_id, online_relics, last_notification_seen, last_action_message, last_seen
+	has_seen_tutorial, language, online_id, online_relics, flags, last_notification_seen, last_action_message, last_seen
 FROM saves
 WHERE last_seen > %d AND id != %d
 ORDER BY last_seen DESC`, threshold, currentGS.ID))
@@ -455,17 +474,58 @@ ORDER BY last_seen DESC`, threshold, currentGS.ID))
 	return players, nil
 }
 
-func (s *Store) execSQL(sql string) error {
-	cmd := exec.Command("sqlite3", s.path, sql)
-	out, err := cmd.CombinedOutput()
+func (s *Store) open() (*sql.DB, error) {
+	return sql.Open("sqlite", s.path+"?_pragma=busy_timeout(5000)")
+}
+
+func (s *Store) execSQL(query string) error {
+	db, err := s.open()
 	if err != nil {
-		msg := strings.TrimSpace(string(out))
-		if msg != "" {
-			return fmt.Errorf("sqlite3 exec failed: %w: %s", err, msg)
-		}
-		return fmt.Errorf("sqlite3 exec failed: %w", err)
+		return err
 	}
-	return nil
+	defer db.Close()
+	_, err = db.Exec(query)
+	return err
+}
+
+// queryJSON returns the rows as a JSON array of objects.
+func (s *Store) queryJSON(query string) ([]byte, error) {
+	db, err := s.open()
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+
+	rows, err := db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	columns, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for rows.Next() {
+		values := make([]any, len(columns))
+		targets := make([]any, len(columns))
+		for i := range values {
+			targets[i] = &values[i]
+		}
+		if err := rows.Scan(targets...); err != nil {
+			return nil, err
+		}
+		row := map[string]any{}
+		for i, name := range columns {
+			row[name] = values[i]
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
 }
 
 func (s *Store) ensureColumn(name, definition string) error {
@@ -481,15 +541,10 @@ func (s *Store) ensureColumn(name, definition string) error {
 	return s.execSQL(fmt.Sprintf(`ALTER TABLE saves ADD COLUMN %s %s;`, name, definition))
 }
 
-func (s *Store) queryRecords(sql string) ([]sqliteSaveRecord, error) {
-	cmd := exec.Command("sqlite3", "-json", s.path, sql)
-	out, err := cmd.CombinedOutput()
+func (s *Store) queryRecords(query string) ([]sqliteSaveRecord, error) {
+	out, err := s.queryJSON(query)
 	if err != nil {
-		msg := strings.TrimSpace(string(out))
-		if msg != "" {
-			return nil, fmt.Errorf("sqlite3 query failed: %w: %s", err, msg)
-		}
-		return nil, fmt.Errorf("sqlite3 query failed: %w", err)
+		return nil, err
 	}
 
 	raw := strings.TrimSpace(string(out))
@@ -509,14 +564,9 @@ type sqliteTableColumn struct {
 }
 
 func (s *Store) queryTableInfo() ([]sqliteTableColumn, error) {
-	cmd := exec.Command("sqlite3", "-json", s.path, `PRAGMA table_info(saves);`)
-	out, err := cmd.CombinedOutput()
+	out, err := s.queryJSON(`PRAGMA table_info(saves);`)
 	if err != nil {
-		msg := strings.TrimSpace(string(out))
-		if msg != "" {
-			return nil, fmt.Errorf("sqlite3 query failed: %w: %s", err, msg)
-		}
-		return nil, fmt.Errorf("sqlite3 query failed: %w", err)
+		return nil, err
 	}
 
 	raw := strings.TrimSpace(string(out))
@@ -531,15 +581,10 @@ func (s *Store) queryTableInfo() ([]sqliteTableColumn, error) {
 	return rows, nil
 }
 
-func (s *Store) queryRows(sql string) ([]map[string]string, error) {
-	cmd := exec.Command("sqlite3", "-json", s.path, sql)
-	out, err := cmd.CombinedOutput()
+func (s *Store) queryRows(query string) ([]map[string]string, error) {
+	out, err := s.queryJSON(query)
 	if err != nil {
-		msg := strings.TrimSpace(string(out))
-		if msg != "" {
-			return nil, fmt.Errorf("sqlite3 query failed: %w: %s", err, msg)
-		}
-		return nil, fmt.Errorf("sqlite3 query failed: %w", err)
+		return nil, err
 	}
 
 	raw := strings.TrimSpace(string(out))
@@ -600,6 +645,7 @@ func recordToGameState(record sqliteSaveRecord) *GameState {
 		MonsterCombatTurns:   record.MonsterCombatTurns,
 		OnlineID:             record.OnlineID,
 		OnlineRelics:         parseJSONStrings(record.OnlineRelics),
+		Flags:                parseJSONStrings(record.Flags),
 		LastNotificationSeen: record.LastNotificationSeen,
 		LastActionMessage:    record.LastActionMessage,
 		LastSeen:             record.LastSeen,

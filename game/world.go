@@ -50,6 +50,9 @@ func CreateWorld() map[string]*Room {
 		Description: "The Hall of Wisdom. A golden pedestal stands in the center. You feel much smarter already!",
 		Actions: []Action{
 			{ID: "meditate", Description: "Meditate (+50 SP)", Result: func(gs *GameState) string {
+				if !gs.Once(fmt.Sprintf("meditated:%d", gs.Level)) {
+					return "Your mind is already calm. Meditate again after your next level."
+				}
 				gs.SkillPoints += 50
 				return "You meditated and gained 50 Skill Points!"
 			}},
@@ -76,7 +79,6 @@ func CreateWorld() map[string]*Room {
 				if gs.Gold >= 50 {
 					gs.Gold -= 50
 					gs.HasSteelSword = true
-					gs.BaseDamage += 20
 					return "Bought Sword!"
 				}
 				return "No gold!"
@@ -131,7 +133,9 @@ func CreateWorld() map[string]*Room {
 		Actions: []Action{
 			{ID: "work", Description: "Tend Garden (Needs Kit)", IsAvailable: func(gs *GameState) bool { return gs.HasGardenKit }, Result: func(gs *GameState) string {
 				gs.SkillPoints += 15
-				if gs.SkillPoints >= gs.Level*40 {
+				if cost := gs.Level * 40; gs.SkillPoints >= cost {
+					gs.SkillPoints -= cost
+					gs.BaseDamage += 5
 					gs.Level++
 					gs.MaxHealth += 20
 					gs.Health = gs.MaxHealth
@@ -243,6 +247,9 @@ func CreateWorld() map[string]*Room {
 		Description: "A tall lighthouse with a beacon that cuts through storm clouds.",
 		Actions: []Action{
 			{ID: "climb", Description: "Climb the beacon stairs", Result: func(gs *GameState) string {
+				if !gs.Once("lighthouse") {
+					return "Waves and gulls. The supply cache is already empty."
+				}
 				if gs.HasMoonPearl && gs.HasSageBlessing {
 					gs.SkillPoints += 10
 					return "From the beacon room you see every road you have walked. The wise man's words feel clearer now."
@@ -1265,6 +1272,10 @@ func CreateWorld() map[string]*Room {
 				return "The figure turns around. It's 1x1x1x1! 'Null is the only truth.'"
 			}},
 			{ID: "search", Description: "Search for loot", IsAvailable: func(gs *GameState) bool { return gs.Is1x1x1x1Dead }, Result: func(gs *GameState) string {
+				if !gs.Once("glitch_data") {
+					return "Only empty code is left."
+				}
+				gs.Gold += 500
 				return "You found some Glitched Data (Worth 500 gold)!"
 			}},
 			{ID: "go_back", Description: "Go back to Void", Type: MoveAction, Result: func(gs *GameState) string { gs.Transition("void"); return "Reality stabilizes slightly." }},

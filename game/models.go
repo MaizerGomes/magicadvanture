@@ -76,6 +76,7 @@ type GameState struct {
 	MonsterCombatTurns      int              `db:"monster_combat_turns"`
 	OnlineID                string           `db:"online_id"`
 	OnlineRelics            []string         `db:"online_relics"`
+	Flags                   []string         `db:"flags"` // one-off rewards already taken
 	LastNotificationSeen    int64            `db:"last_notification_seen"`
 	LastActionMessage       string           `db:"last_action_message"`
 	LastSeen                int64            `db:"last_seen"`
@@ -190,6 +191,7 @@ func (gs *GameState) ResetRun() {
 	gs.LastActionMessage = ""
 	gs.World = world
 	gs.Inventory = nil
+	gs.Flags = nil
 }
 
 func NormalizeLanguage(lang string) string {
@@ -222,6 +224,39 @@ func (gs *GameState) Transition(roomID string) string {
 		return ""
 	}
 	return fmt.Sprintf("Error: Room %s not found", roomID)
+}
+
+// HasWon reports that the run ended because the dragon was slain, not because the hero died.
+func (gs *GameState) HasWon() bool {
+	return gs.IsGameOver && gs.Health > 0 && gs.CurrentRoomID == "mountain"
+}
+
+type SlotChoice int
+
+const (
+	SlotAskAgain SlotChoice = iota
+	SlotContinue
+	SlotOverwrite
+)
+
+// ParseSlotChoice only overwrites a save when the player asks for it in so many words.
+func ParseSlotChoice(input string) SlotChoice {
+	switch strings.TrimSpace(input) {
+	case "1":
+		return SlotContinue
+	case "2":
+		return SlotOverwrite
+	}
+	return SlotAskAgain
+}
+
+// Once is true the first time it is asked about key, then false.
+func (gs *GameState) Once(key string) bool {
+	if containsString(gs.Flags, key) {
+		return false
+	}
+	gs.Flags = append(gs.Flags, key)
+	return true
 }
 
 func (gs *GameState) ClearCombatState() {

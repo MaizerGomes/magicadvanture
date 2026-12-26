@@ -2,6 +2,7 @@ package game
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"math/rand"
 	"os"
@@ -11,12 +12,11 @@ import (
 )
 
 type Engine struct {
-	State      *GameState
-	Store      *Store
-	Online     *OnlineService
-	WiseMan    *WiseManService
-	feed       *RoomFeed
-	feedRoomID string
+	State   *GameState
+	Store   *Store
+	Online  *OnlineService
+	WiseMan *WiseManService
+	room    RoomState
 }
 
 type MenuSection struct {
@@ -29,161 +29,147 @@ func NewEngine(initialState *GameState, store *Store, online *OnlineService, wis
 }
 
 func (e *Engine) RunMillionaireGame(reader *bufio.Reader) {
-	// 1. Sync Streak
-	streak, _ := e.Online.GetCurrentMillionaireStreak()
-	if streak != nil {
-		if e.State.MillionaireStreakID != streak.ID {
+	lang := e.State.Language
+	for {
+		var board Leaderboard
+		if e.Online.Enabled() {
+			board, _ = e.Online.Leaderboard()
+		}
+		// Points and lifelines start again each week.
+		if board.Week != "" && board.Week != e.State.MillionaireStreakID {
+			e.State.MillionaireStreakID = board.Week
 			e.State.MillionairePoints = 0
 			e.State.LifelineAudienceUsed = false
 			e.State.LifelineWiseManUsed = false
-			e.State.MillionaireStreakID = streak.ID
 			e.persist()
 		}
-		resetMsg, _ := e.Online.CheckAndResetMillionaireStreak(e.State)
-		if resetMsg != "" {
-			fmt.Println(ColorCyan + TranslateText(e.State.Language, resetMsg) + ColorReset)
-			time.Sleep(2 * time.Second)
-			// Refresh streak info after reset
-			streak, _ = e.Online.GetCurrentMillionaireStreak()
-		}
-	}
 
-	for {
 		ClearScreen()
-		fmt.Println(ColorYellow + "=== WHO WANTS TO BE A MILLIONAIRE ===" + ColorReset)
-		if streak != nil {
-			fmt.Printf("Streak Ends: %s\n", streak.EndTime.Format("2006-01-02 15:04"))
-		}
-		fmt.Printf("Current Streak Points: %d\n", e.State.MillionairePoints)
-		fmt.Println()
-
-		// Show Leaderboard
-		if streak != nil {
-			scores, _ := e.Online.GetMillionaireLeaderboard(streak.ID)
-			fmt.Println("--- TOP 20 LEADERS ---")
-			for i, s := range scores {
-				color := ""
-				if i == 0 {
-					color = ColorCyan + "[1st] "
-				} else if i == 1 {
-					color = ColorYellow + "[2nd] "
-				} else if i == 2 {
-					color = ColorMagenta + "[3rd] "
-				} else {
-					color = fmt.Sprintf("[%d] ", i+1)
-				}
-				fmt.Printf("%s%s - %d pts%s\n", color, s.PlayerName, s.Score, ColorReset)
+		fmt.Println(ColorYellow + "=== " + tr(lang, "MILLIONAIRE HALL", "SALÃO DOS MILIONÁRIOS") + " ===" + ColorReset)
+		fmt.Printf("%s: %d\n\n", tr(lang, "Your points", "Os teus pontos"), e.State.MillionairePoints)
+		if len(board.Scores) > 0 {
+			fmt.Println("--- " + tr(lang, "TOP PLAYERS THIS WEEK", "MELHORES DA SEMANA") + " ---")
+			for i, s := range board.Scores {
+				fmt.Printf("[%d] %s - %d\n", i+1, s.Name, s.Score)
 			}
 			fmt.Println()
 		}
 
-		fmt.Println("1) Answer a Question")
-		fmt.Println("2) Exit Millionaire Hall")
-		fmt.Print("\nSelection: ")
-		input, _ := reader.ReadString('\n')
+		fmt.Println("1) " + tr(lang, "Answer a question", "Responder a uma pergunta"))
+		fmt.Println("2) " + tr(lang, "Leave", "Sair"))
+		fmt.Print("\n" + tr(lang, "Select: ", "Escolhe: "))
+		input, err := reader.ReadString('\n')
 		input = strings.TrimSpace(input)
-
-		if input == "2" || input == "exit" {
+		if err != nil || input == "2" || input == "exit" {
 			return
 		}
-
 		if input == "1" {
-			for {
-				if !e.handleMillionaireChallenge(reader) {
-					break
-				}
+			for e.handleMillionaireChallenge(reader) {
 			}
 		}
 	}
 }
 
 func (e *Engine) handleMillionaireChallenge(reader *bufio.Reader) bool {
-	challenge, err := e.WiseMan.GenerateMillionaireChallenge(e.State)
-	if err != nil {
-		fmt.Println(ColorRed + "AI error: " + err.Error() + ColorReset)
-		time.Sleep(2 * time.Second)
-		return false
+	lang := e.State.Language
+	var challenge EducationalChallenge
+	var order []int // canonical option numbers, only for bank questions
+	questionID := ""
+	err := errors.New("no own ai")
+	if e.WiseMan.Configured() {
+		challenge, err = e.WiseMan.GenerateMillionaireChallenge(e.State)
 	}
-
-	questionID := fmt.Sprintf("q-%d", time.Now().UnixNano())
+	if err != nil {
+		questionID = randomQuestionID(3)
+		question, _ := QuestionByID(questionID, lang)
+		challenge, order = question.Shuffled()
+	}
 
 	for {
 		ClearScreen()
-		fmt.Println(ColorYellow + "--- QUESTION ---" + ColorReset)
+		fmt.Println(ColorYellow + "--- " + tr(lang, "QUESTION", "PERGUNTA") + " ---" + ColorReset)
 		fmt.Println(challenge.Question)
 		for i, opt := range challenge.Options {
 			fmt.Printf("%d) %s\n", i+1, opt)
 		}
 		fmt.Println()
 
-		fmt.Println("Lifelines:")
-		if !e.State.LifelineAudienceUsed {
-			fmt.Println("A) Ask the Audience (Online Players)")
-		} else {
-			fmt.Println("A) [USED]")
+		audience := e.Online.Enabled() && questionID != "" && !e.State.LifelineAudienceUsed
+		wise := e.WiseMan.Ready() && !e.State.LifelineWiseManUsed
+		if audience {
+			fmt.Println("A) " + tr(lang, "Ask the audience", "Perguntar ao público"))
 		}
-		if !e.State.LifelineWiseManUsed {
-			fmt.Println("W) Ask the Wise Man (AI + Web Search)")
-		} else {
-			fmt.Println("W) [USED]")
+		if wise {
+			fmt.Println("W) " + tr(lang, "Ask the Wise Man", "Perguntar ao Sábio"))
 		}
 
-		fmt.Print("\nYour answer (1-4) or Lifeline (A/W): ")
-		input, _ := reader.ReadString('\n')
+		fmt.Print("\n" + tr(lang, "Your answer (1-4), a lifeline, or 0 to leave: ", "A tua resposta (1-4), uma ajuda, ou 0 para sair: "))
+		input, err := reader.ReadString('\n')
 		input = strings.ToUpper(strings.TrimSpace(input))
+		if err != nil || input == "0" {
+			return false
+		}
 
-		if input == "A" && !e.State.LifelineAudienceUsed {
-			e.State.LifelineAudienceUsed = true
-			e.persist()
-			_ = e.Online.BroadcastMillionaireQuestion(e.State, questionID, challenge.Question)
-			fmt.Println("Broadcasting question to all online players...")
-			fmt.Println("Waiting 15 seconds for responses...")
-			time.Sleep(15 * time.Second)
-			stats, _ := e.Online.GetAudienceStats(questionID)
-			fmt.Println("\nAudience Results:")
-			for i := 1; i <= 4; i++ {
-				fmt.Printf("Option %d: %d votes\n", i, stats[i])
+		if input == "A" && audience {
+			votes, err := e.Online.Audience(questionID)
+			total := votes[0] + votes[1] + votes[2] + votes[3]
+			switch {
+			case err != nil || total == 0:
+				fmt.Println(tr(lang, "Nobody has answered this one yet. You keep the lifeline.", "Ainda ninguém respondeu a esta. Ficas com a ajuda."))
+			default:
+				e.State.LifelineAudienceUsed = true
+				e.persist()
+				for i, canonical := range order {
+					fmt.Printf("%d) %d%%\n", i+1, votes[canonical]*100/total)
+				}
 			}
-			fmt.Println("\nPress Enter to return to the question.")
-			reader.ReadString('\n')
+			waitForEnter(reader, lang)
 			continue
 		}
 
-		if input == "W" && !e.State.LifelineWiseManUsed {
-			e.State.LifelineWiseManUsed = true
-			e.persist()
-			fmt.Println("Consulting the Wise Man (searching the web)...")
-			answer, _ := e.WiseMan.AskWiseManWithSearch(e.State, challenge.Question)
-			fmt.Printf("\nWise Man says: %s\n", answer)
-			fmt.Println("\nPress Enter to return to the question.")
-			reader.ReadString('\n')
+		if input == "W" && wise {
+			answer, err := e.WiseMan.AskWiseManWithSearch(e.State, challenge.Question)
+			if err != nil {
+				fmt.Println(tr(lang, "The Wise Man cannot answer now.", "O Sábio não pode responder agora."))
+			} else {
+				e.State.LifelineWiseManUsed = true
+				e.persist()
+				fmt.Printf("\n%s\n", answer)
+			}
+			waitForEnter(reader, lang)
 			continue
 		}
 
 		choice, err := strconv.Atoi(input)
-		if err == nil && choice >= 1 && choice <= 4 {
-			if choice == challenge.CorrectIndex+1 {
-				points := 100 // Harder questions give more points
-				e.State.MillionairePoints += points
-				e.State.Gold += 50
-				_ = e.Online.SyncMillionaireScore(e.State, e.State.MillionairePoints)
-				fmt.Println(ColorGreen + "CORRECT! +100 points and 50 gold." + ColorReset)
-				e.persist()
-				time.Sleep(2 * time.Second)
-				return true
-			} else {
-				e.State.Gold -= 50
-				if e.State.Gold < 0 {
-					e.State.Gold = 0
-				}
-				fmt.Println(ColorRed + "WRONG! -50 gold." + ColorReset)
-				fmt.Printf("The correct answer was: %s\n", challenge.CorrectAnswer)
-				e.persist()
-				time.Sleep(3 * time.Second)
-				return false
-			}
+		if err != nil || choice < 1 || choice > 4 {
+			continue
 		}
+		if e.Online.Enabled() && questionID != "" {
+			_ = e.Online.RecordAnswer(questionID, order[choice-1])
+		}
+		if choice == challenge.CorrectIndex+1 {
+			e.State.MillionairePoints += 100
+			e.State.Gold += 50
+			if e.Online.Enabled() {
+				_ = e.Online.AddScore(e.State)
+			}
+			fmt.Println(ColorGreen + tr(lang, "CORRECT! +100 points and 50 gold.", "CERTO! +100 pontos e 50 de ouro.") + ColorReset)
+			e.persist()
+			time.Sleep(2 * time.Second)
+			return true
+		}
+		e.State.Gold = max(e.State.Gold-50, 0)
+		fmt.Println(ColorRed + tr(lang, "WRONG! -50 gold.", "ERRADO! -50 de ouro.") + ColorReset)
+		fmt.Printf("%s: %s\n", tr(lang, "The correct answer was", "A resposta certa era"), challenge.CorrectAnswer)
+		e.persist()
+		time.Sleep(3 * time.Second)
+		return false
 	}
+}
+
+func waitForEnter(reader *bufio.Reader, lang string) {
+	fmt.Print("\n" + tr(lang, "Press Enter to continue...", "Carrega em Enter para continuar..."))
+	_, _ = reader.ReadString('\n')
 }
 
 func (e *Engine) RunMiniGame(gameName, choice string) string {
@@ -207,20 +193,17 @@ func (e *Engine) RunMiniGame(gameName, choice string) string {
 }
 
 func (e *Engine) RunEducationalChallenge(reader *bufio.Reader) bool {
-	ClearScreen()
-	fmt.Println(TranslateText(e.State.Language, "Consulting the Wise Man for a challenge..."))
-	challenge, err := e.WiseMan.GenerateEducationalChallenge(e.State)
-	if err != nil {
-		fmt.Println(ColorRed + "Error connecting to the Wise Man: " + err.Error() + ColorReset)
-		time.Sleep(2 * time.Second)
-		// We'll proceed with a simple default math question if AI fails completely and no fallback list
-		challenge = EducationalChallenge{
-			Question:      "What is 5 + 5?",
-			Options:       []string{"8", "10", "12", "15"},
-			CorrectIndex:  1,
-			CorrectAnswer: "10",
-		}
+	learner := Learner{Level: 1}
+	if e.Store != nil {
+		learner = e.Store.LoadLearner(e.State.ID)
 	}
+	questionID := learner.Next()
+	question, ok := QuestionByID(questionID, e.State.Language)
+	if !ok { // a saved question that no longer exists
+		questionID = randomQuestionID(learner.Level)
+		question, _ = QuestionByID(questionID, e.State.Language)
+	}
+	challenge, _ := question.Shuffled()
 
 	ClearScreen()
 	fmt.Println(ColorCyan + TranslateText(e.State.Language, "The Wise Man appears with a challenge!") + ColorReset)
@@ -232,8 +215,13 @@ func (e *Engine) RunEducationalChallenge(reader *bufio.Reader) bool {
 	fmt.Print("\n" + TranslateText(e.State.Language, "Choose the correct answer: "))
 	input, _ := reader.ReadString('\n')
 	choice, err := strconv.Atoi(strings.TrimSpace(input))
+	right := err == nil && choice == challenge.CorrectIndex+1
+	learner.Record(questionID, right)
+	if e.Store != nil {
+		_ = e.Store.SaveLearner(e.State.ID, learner)
+	}
 
-	if err == nil && choice == challenge.CorrectIndex+1 {
+	if right {
 		e.State.Gold += 50
 		e.State.ConsecutiveWrongAnswers = 0
 		fmt.Println(ColorGreen + TranslateText(e.State.Language, "Correct! You earned 50 gold.") + ColorReset)
@@ -277,32 +265,12 @@ func (e *Engine) Run() {
 	}
 
 	for !e.State.IsGameOver {
-		e.ensureFeed()
+		e.refreshRoom()
 		ClearScreen()
 
-		nearbyPlayers, messages, whispers, inbox := e.feedSnapshot()
-		party, partyMembers := e.partySnapshot()
-		if len(partyMembers) > 1 {
-			e.State.PartySupport = len(partyMembers) - 1
-		} else {
-			e.State.PartySupport = 0
-		}
-		PrintHeader(e.State, len(inbox), e.State.Language, e.wiseManStatus())
+		PrintHeader(e.State, e.State.Language, e.wiseManStatus())
 		e.printConnectivity()
-		e.printPartySummary(party, partyMembers)
-		if len(nearbyPlayers) > 0 {
-			fmt.Printf("%sOnline Players:%s ", ColorYellow, ColorReset)
-			for i, p := range nearbyPlayers {
-				fmt.Printf("%s (%s)", p.PlayerName, p.CurrentRoomID)
-				if i < len(nearbyPlayers)-1 {
-					fmt.Print(", ")
-				}
-			}
-			fmt.Println()
-		}
-		e.printRoomMessages(messages)
-		e.printWhispers(whispers)
-		e.printInboxSummary(inbox)
+		e.printRoom()
 		PrintRecentAction(e.State)
 
 		art := GetArt(e.State.CurrentRoomID)
@@ -333,11 +301,8 @@ func (e *Engine) Run() {
 		if len(roomActions) > 0 {
 			sections = append(sections, MenuSection{Title: "Room", Actions: roomActions})
 		}
-		sections = append(sections, e.buildOnlineSections(reader, nearbyPlayers, messages, whispers, inbox, party, partyMembers)...)
+		sections = append(sections, e.buildOnlineSections(reader)...)
 		sections = append(sections, e.buildSupportSections(reader)...)
-		if guidance := e.buildWiseManGuidanceSection(reader, sections); guidance != nil {
-			sections = append(sections, *guidance)
-		}
 
 		availableActions := e.printMenuSections(sections, e.State.Language)
 		if len(availableActions) == 0 {
@@ -352,34 +317,6 @@ func (e *Engine) Run() {
 			break
 		}
 		input = strings.TrimSpace(input)
-
-		if input == "i" || input == "inbox" {
-			action := e.findActionByID(availableActions, "open_inbox")
-			if action == nil {
-				fmt.Println(TranslateText(e.State.Language, "Inbox is not available right now."))
-				time.Sleep(2 * time.Second)
-				continue
-			}
-			resultMsg := action.Result(e.State)
-			levelUpMsg := e.State.CheckLevelUp()
-			resultMsg += levelUpMsg
-			e.postActionOnlineEvent(*action, resultMsg)
-			inbox = nil
-
-			ClearScreen()
-			PrintHeader(e.State, len(inbox), e.State.Language, e.wiseManStatus())
-			e.printConnectivity()
-			e.printPartySummary(party, partyMembers)
-			e.printRoomMessages(messages)
-			e.printWhispers(whispers)
-			e.printInboxSummary(inbox)
-			PrintRecentAction(e.State)
-			fmt.Printf("\n%s\n", TranslateText(e.State.Language, resultMsg))
-			e.State.LastActionMessage = resultMsg
-			e.persist()
-			time.Sleep(2 * time.Second)
-			continue
-		}
 
 		if input == "exit" || input == "quit" {
 			e.persist()
@@ -414,34 +351,21 @@ func (e *Engine) Run() {
 				}
 			}
 
+			if resultMsg == "" { // the action showed its own screen
+				continue
+			}
+
 			// Check Level Up after action
 			levelUpMsg := e.State.CheckLevelUp()
 			resultMsg += levelUpMsg
-			e.postActionOnlineEvent(action, resultMsg)
-			if action.ID == "open_inbox" {
-				inbox = nil
-			}
 
 			// Show result briefly
 			ClearScreen()
-			if len(nearbyPlayers) > 0 {
-				fmt.Printf("%sOnline Players:%s ", ColorYellow, ColorReset)
-				for i, p := range nearbyPlayers {
-					fmt.Printf("%s (%s)", p.PlayerName, p.CurrentRoomID)
-					if i < len(nearbyPlayers)-1 {
-						fmt.Print(", ")
-					}
-				}
-				fmt.Println()
-			}
-			PrintHeader(e.State, len(inbox), e.State.Language, e.wiseManStatus())
+			PrintHeader(e.State, e.State.Language, e.wiseManStatus())
 			e.printConnectivity()
-			e.printPartySummary(party, partyMembers)
-			e.printRoomMessages(messages)
-			e.printWhispers(whispers)
-			e.printInboxSummary(inbox)
+			e.printRoom()
 			PrintRecentAction(e.State)
-			fmt.Printf("\n%s\n", resultMsg)
+			fmt.Printf("\n%s\n", TranslateText(e.State.Language, resultMsg))
 			e.State.LastActionMessage = resultMsg
 			e.persist()
 			time.Sleep(2 * time.Second)
@@ -453,9 +377,14 @@ func (e *Engine) Run() {
 
 	if e.State.IsGameOver {
 		ClearScreen()
-		fmt.Println(ColorRed + TranslateText(e.State.Language, "G A M E   O V E R") + ColorReset)
-		if speech := e.wiseManDeathSpeech(); speech != "" {
-			fmt.Println("\n" + TranslateText(e.State.Language, speech))
+		if e.State.HasWon() {
+			fmt.Println(ColorGreen + TranslateText(e.State.Language, "Y O U   W I N !") + ColorReset)
+			fmt.Println("\n" + TranslateText(e.State.Language, e.State.LastActionMessage))
+		} else {
+			fmt.Println(ColorRed + TranslateText(e.State.Language, "G A M E   O V E R") + ColorReset)
+			if speech := e.wiseManDeathSpeech(); speech != "" {
+				fmt.Println("\n" + TranslateText(e.State.Language, speech))
+			}
 		}
 		fmt.Print("\n" + TranslateText(e.State.Language, "Try again? (yes/no): "))
 		input, _ := reader.ReadString('\n')
@@ -471,44 +400,20 @@ func (e *Engine) persist() {
 	if e.Store != nil {
 		_ = e.Store.SaveGame(e.State)
 	}
-	if e.Online != nil && e.Online.Enabled() {
-		_ = e.Online.SyncPresence(e.State)
-	}
 }
 
-func (e *Engine) ensureFeed() {
-	if e.Online == nil || !e.Online.Enabled() {
+func (e *Engine) refreshRoom() {
+	e.room = RoomState{}
+	if !e.Online.Enabled() {
 		return
 	}
-	if e.feed == nil || e.feedRoomID != e.State.CurrentRoomID {
-		if e.feed != nil {
-			e.feed.Close()
-		}
-		e.feed = e.Online.SubscribeRoom(e.State)
-		e.feedRoomID = e.State.CurrentRoomID
+	if room, err := e.Online.Beat(e.State); err == nil {
+		e.room = room
 	}
-}
-
-func (e *Engine) feedSnapshot() (nearby []OnlinePlayer, messages []RoomMessage, whispers []WhisperMessage, inbox []InboxNotification) {
-	if e.Online == nil || !e.Online.Enabled() {
-		return nil, nil, nil, nil
-	}
-	nearby, _ = e.Online.GetOnlinePlayers(e.State)
-	messages, whispers, _ = e.Online.GetRecentMessages(e.State.CurrentRoomID, e.State.OnlineID)
-	inbox, _ = e.Online.GetNotifications(e.State, e.State.LastNotificationSeen, 50)
-	return
-}
-
-func (e *Engine) partySnapshot() (*Party, []OnlinePlayer) {
-	if e.Online == nil || !e.Online.Enabled() || e.State.PartyQuestKey == "" {
-		return nil, nil
-	}
-	// Simplified party info for summary
-	return nil, nil
 }
 
 func (e *Engine) wiseManStatus() string {
-	if e.WiseMan == nil || !e.WiseMan.Configured() {
+	if !e.WiseMan.Ready() {
 		return "Offline"
 	}
 	return "Online"
@@ -516,203 +421,92 @@ func (e *Engine) wiseManStatus() string {
 
 func (e *Engine) printConnectivity() {
 	if e.Online == nil || !e.Online.Enabled() {
-		fmt.Println(ColorRed + "Connection: Offline (Play alone)" + ColorReset)
+		fmt.Println(ColorRed + TranslateText(e.State.Language, "Connection: Offline (Play alone)") + ColorReset)
 		return
 	}
-	fmt.Println(ColorGreen + "Connection: Online" + ColorReset)
+	fmt.Println(ColorGreen + TranslateText(e.State.Language, "Connection: Online") + ColorReset)
 }
 
-func (e *Engine) printPartySummary(party *Party, members []OnlinePlayer) {
-	// Logic to print party status
+func (e *Engine) printRoom() {
+	lang := e.State.Language
+	if len(e.room.Players) > 0 {
+		var names []string
+		for _, p := range e.room.Players {
+			names = append(names, fmt.Sprintf("%s (%s)", p.Name, TranslateRoomName(lang, p.Room)))
+		}
+		fmt.Printf("%s%s:%s %s\n", ColorYellow, tr(lang, "Online players", "Jogadores online"), ColorReset, strings.Join(names, ", "))
+	}
+	for _, m := range e.room.Messages {
+		if m.Phrase >= 0 && m.Phrase < len(chatPhrases) {
+			fmt.Printf("%s: %s\n", m.Name, tr(lang, chatPhrases[m.Phrase][0], chatPhrases[m.Phrase][1]))
+		}
+	}
 }
 
-func (e *Engine) printRoomMessages(messages []RoomMessage) {
-	if len(messages) == 0 {
-		return
-	}
-	fmt.Println(ColorBold + "--- Chat ---" + ColorReset)
-	for _, m := range messages {
-		fmt.Printf("%s: %s\n", m.PlayerName, m.Text)
-	}
-	fmt.Println()
-}
-
-func (e *Engine) printWhispers(whispers []WhisperMessage) {
-	if len(whispers) == 0 {
-		return
-	}
-	fmt.Println(ColorMagenta + "--- Private ---" + ColorReset)
-	for _, w := range whispers {
-		fmt.Printf("From %s: %s\n", w.PlayerName, w.Text)
-	}
-	fmt.Println()
-}
-
-func (e *Engine) printInboxSummary(inbox []InboxNotification) {
-	if len(inbox) == 0 {
-		return
-	}
-	fmt.Printf("%sInbox: %d unread (Type 'i' to open)%s\n", ColorBold+ColorCyan, len(inbox), ColorReset)
-}
-
-func (e *Engine) buildOnlineSections(reader *bufio.Reader, nearby []OnlinePlayer, messages []RoomMessage, whispers []WhisperMessage, inbox []InboxNotification, party *Party, members []OnlinePlayer) []MenuSection {
-	if e.Online == nil || !e.Online.Enabled() {
+func (e *Engine) buildOnlineSections(reader *bufio.Reader) []MenuSection {
+	if !e.Online.Enabled() {
 		return nil
 	}
-
-	var sections []MenuSection
-
-	// Chat section
-	chatActions := []Action{
-		{
-			ID:          "chat",
-			Description: "Send room chat",
-			Result: func(gs *GameState) string {
-				fmt.Print("Type your message: ")
-				msg, _ := reader.ReadString('\n')
-				msg = strings.TrimSpace(msg)
-				if msg == "" {
-					return "Message cancelled."
-				}
-				if err := e.Online.PostRoomMessage(gs, msg); err != nil {
-					return fmt.Sprintf("Failed to send: %v", err)
-				}
-				return "Message sent!"
-			},
+	return []MenuSection{{Title: "Chat", Actions: []Action{{
+		ID:          "chat",
+		Description: tr(e.State.Language, "Say something", "Dizer alguma coisa"),
+		Result: func(gs *GameState) string {
+			for i, p := range chatPhrases {
+				fmt.Printf("%d) %s\n", i+1, tr(gs.Language, p[0], p[1]))
+			}
+			fmt.Print(tr(gs.Language, "Select: ", "Escolhe: "))
+			input, _ := reader.ReadString('\n')
+			n, err := strconv.Atoi(strings.TrimSpace(input))
+			if err != nil || n < 1 || n > len(chatPhrases) {
+				return tr(gs.Language, "Message cancelled.", "Mensagem cancelada.")
+			}
+			if err := e.Online.Say(gs, n-1); err != nil {
+				return tr(gs.Language, "The message could not be sent.", "Não foi possível enviar a mensagem.")
+			}
+			return tr(gs.Language, "Message sent!", "Mensagem enviada!")
 		},
-		{
-			ID:          "emote",
-			Description: "Emote (action)",
-			Result: func(gs *GameState) string {
-				fmt.Print("Type your emote (e.g., /dance): ")
-				msg, _ := reader.ReadString('\n')
-				msg = strings.TrimSpace(msg)
-				if msg == "" {
-					return "Emote cancelled."
-				}
-				if err := e.Online.PostRoomMessage(gs, "*"+msg+"*"); err != nil {
-					return fmt.Sprintf("Failed: %v", err)
-				}
-				return "Emote sent!"
-			},
-		},
-	}
-	sections = append(sections, MenuSection{Title: "Chat", Actions: chatActions})
-
-	// Party section
-	partyActions := []Action{
-		{
-			ID:          "create_party",
-			Description: "Create a party",
-			Result: func(gs *GameState) string {
-				if err := e.Online.CreateParty(gs); err != nil {
-					return fmt.Sprintf("Failed to create party: %v", err)
-				}
-				return "Party created! Use 'invite' to add friends."
-			},
-		},
-		{
-			ID:          "invite",
-			Description: "Invite player to party",
-			Result: func(gs *GameState) string {
-				fmt.Print("Enter player name to invite: ")
-				target, _ := reader.ReadString('\n')
-				target = strings.TrimSpace(target)
-				if target == "" {
-					return "Cancelled."
-				}
-				_ = target
-				return "Invite sent (when they accept, they'll join your party)."
-			},
-		},
-		{
-			ID:          "leave_party",
-			Description: "Leave party",
-			Result: func(gs *GameState) string {
-				if err := e.Online.LeaveParty(gs); err != nil {
-					return fmt.Sprintf("Failed: %v", err)
-				}
-				return "You left the party."
-			},
-		},
-	}
-	sections = append(sections, MenuSection{Title: "Party", Actions: partyActions})
-
-	// Whispers section
-	whisperActions := []Action{
-		{
-			ID:          "whisper",
-			Description: "Send whisper",
-			Result: func(gs *GameState) string {
-				fmt.Print("Enter player name: ")
-				target, _ := reader.ReadString('\n')
-				target = strings.TrimSpace(target)
-				if target == "" {
-					return "Cancelled."
-				}
-				fmt.Print("Type your message: ")
-				msg, _ := reader.ReadString('\n')
-				msg = strings.TrimSpace(msg)
-				if msg == "" {
-					return "Message cancelled."
-				}
-				if err := e.Online.SendWhisper(gs, target, target, msg); err != nil {
-					return fmt.Sprintf("Failed: %v", err)
-				}
-				return fmt.Sprintf("Whisper sent to %s!", target)
-			},
-		},
-	}
-	sections = append(sections, MenuSection{Title: "Whispers", Actions: whisperActions})
-
-	// Rooms section
-	roomNames := map[string]string{
-		"village":    "Village",
-		"forest":    "Forest",
-		"river":     "River",
-		"harbor":    "Harbor",
-		"desert":    "Desert",
-		"arctic":    "Arctic",
-		"binary_sea": "Binary Sea",
-	}
-	roomActions := []Action{}
-	for roomID, roomName := range roomNames {
-		roomID := roomID
-		roomName := roomName
-		roomActions = append(roomActions, Action{
-			ID:          "go_" + roomID,
-			Description: "Go to " + roomName,
-			Result: func(gs *GameState) string {
-				gs.CurrentRoomID = roomID
-				return fmt.Sprintf("You move to %s.", roomName)
-			},
-		})
-	}
-	sections = append(sections, MenuSection{Title: "Rooms", Actions: roomActions})
-
-	return sections
+	}}}}
 }
 
 func (e *Engine) buildSupportSections(reader *bufio.Reader) []MenuSection {
 	var sections []MenuSection
+	lang := e.State.Language
+
+	// show prints a screen of its own and waits, so the action has no result line
+	show := func(text string) string {
+		ClearScreen()
+		fmt.Println(text)
+		waitForEnter(reader, lang)
+		return ""
+	}
+	guide := []Action{
+		{ID: "next_step", Description: tr(lang, "What should I do next?", "O que devo fazer a seguir?"), Result: func(gs *GameState) string { return NextStep(gs) }},
+		{ID: "journal", Description: tr(lang, "Quest journal", "Diário de missões"), Result: func(gs *GameState) string { return show(Journal(gs)) }},
+		{ID: "map", Description: tr(lang, "World map", "Mapa do mundo"), Result: func(gs *GameState) string { return show(WorldMap(gs)) }},
+	}
+	if e.State.CurrentRoomID == "sage_hut" && e.WiseMan.Ready() {
+		guide = append(guide, Action{ID: "talk_wise", Description: tr(lang, "Talk to the Wise Man", "Falar com o Sábio"), Result: func(gs *GameState) string {
+			fmt.Print(tr(gs.Language, "Your question: ", "A tua pergunta: "))
+			question, _ := reader.ReadString('\n')
+			if strings.TrimSpace(question) == "" {
+				return ""
+			}
+			answer, err := e.WiseMan.Ask(gs, strings.TrimSpace(question))
+			if err != nil {
+				return show(tr(gs.Language, "The Wise Man cannot answer now.", "O Sábio não pode responder agora."))
+			}
+			return show(answer)
+		}})
+	}
+	sections = append(sections, MenuSection{Title: tr(lang, "Guide", "Guia"), Actions: guide})
 
 	settingsActions := []Action{
 		{
 			ID:          "language",
 			Description: "Change language",
 			Result: func(gs *GameState) string {
-				languages := map[string]string{
-					"en": "English",
-					"pt": "Portuguese",
-					"es": "Spanish",
-					"fr": "French",
-					"de": "German",
-					"ja": "Japanese",
-				}
-				fmt.Println("Available languages:")
-				for code, name := range languages {
-					fmt.Printf("%s) %s\n", code, name)
-				}
+				languages := map[string]string{"en": "English", "pt": "Portuguese"}
+				fmt.Println("Available languages:\nen) English\npt) Portuguese")
 				fmt.Print("Select: ")
 				input, _ := reader.ReadString('\n')
 				input = strings.TrimSpace(input)
@@ -729,11 +523,6 @@ func (e *Engine) buildSupportSections(reader *bufio.Reader) []MenuSection {
 	return sections
 }
 
-func (e *Engine) buildWiseManGuidanceSection(reader *bufio.Reader, sections []MenuSection) *MenuSection {
-	// Wise man talk
-	return nil
-}
-
 func (e *Engine) printMenuSections(sections []MenuSection, lang string) []Action {
 	var allActions []Action
 	for _, s := range sections {
@@ -744,19 +533,6 @@ func (e *Engine) printMenuSections(sections []MenuSection, lang string) []Action
 		}
 	}
 	return allActions
-}
-
-func (e *Engine) findActionByID(actions []Action, id string) *Action {
-	for _, a := range actions {
-		if a.ID == id {
-			return &a
-		}
-	}
-	return nil
-}
-
-func (e *Engine) postActionOnlineEvent(action Action, result string) {
-	// Sync events to mongo
 }
 
 func (e *Engine) wiseManDeathSpeech() string {

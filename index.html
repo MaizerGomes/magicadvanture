@@ -2,9 +2,17 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Magic Adventure - Terminal RPG</title>
-    <meta name="description" content="A terminal RPG with turn-based combat, multiplayer party quests, and AI assistance. Play solo offline or with friends.">
+    <meta name="description" content="A free terminal RPG created by Dante Gomes: fight monsters, solve quizzes that adapt to you, and ask the wise man. English and Portuguese.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Magic Adventure - Terminal RPG">
+    <meta property="og:description" content="A free terminal adventure created by Dante Gomes.">
+    <meta property="og:url" content="https://maizergomes.ekutiva.co.mz/magicadvanture/">
+    <meta property="og:image" content="https://maizergomes.ekutiva.co.mz/magicadvanture/og.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="alternate" hreflang="en" href="https://maizergomes.ekutiva.co.mz/magicadvanture/">
+    <link rel="alternate" hreflang="pt-PT" href="https://maizergomes.ekutiva.co.mz/magicadvanture/pt/">
     <meta name="theme-color" content="#0a0a0f">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1201,8 +1209,9 @@
             <nav class="desktop-nav">
                 <a href="#inside">What's Inside</a>
                 <a href="#world">World</a>
-                <a href="#quests">Quests</a>
+                <a href="#quests">Learn</a>
                 <a href="#install">Install</a>
+                <a href="pt/" lang="pt">Português</a>
             </nav>
             <a href="#install" class="btn btn-primary mobile-cta">Get Started</a>
         </div>
@@ -1221,6 +1230,10 @@
             <span>⬇️</span>
             <span>Download</span>
         </a>
+        <a href="pt/" lang="pt">
+            <span>🇵🇹</span>
+            <span>Português</span>
+        </a>
     </nav>
 
     <section class="hero">
@@ -1230,7 +1243,7 @@
                     <div class="hero-badge">Live & Free</div>
                     <h1>A Terminal RPG<br><span>Adventure Awaits</span></h1>
                     <p class="tagline">Slash monsters, discover loot, and forge your legend—all from the command line.</p>
-                    <p>Command-line fantasy meets modern RPG. 5 character slots, turn-based combat with status effects, party multiplayer quests, and an AI wise man to guide you. Play solo offline or team up with friends.</p>
+                    <p>Command-line fantasy meets modern RPG. Created by Dante Gomes. Five character slots, turn-based combat, quizzes that get harder as you do, and an AI wise man to guide you. Play offline, or see who else is out there.</p>
                     <div class="hero-buttons">
                         <a href="#install" class="btn btn-primary">
                             <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
@@ -1267,18 +1280,20 @@
                             <div class="terminal-body">
                                 <div class="terminal-line"><span class="terminal-prompt">$</span> <span class="terminal-output">./magicadventure</span></div>
                                 <div class="terminal-line"></div>
-                                <div class="terminal-line"><span class="terminal-output">┌──────────────────────────────────────────┐</span></div>
-                                <div class="terminal-line"><span class="terminal-output">│</span> <span class="terminal-highlight">⚔️ Magic Adventure 6.0</span> <span class="terminal-output">                 │</span></div>
-                                <div class="terminal-line"><span class="terminal-output">│</span> <span class="terminal-output">The Dragon's Peak awaits...                │</span></div>
-                                <div class="terminal-line"><span class="terminal-output">└──────────────────────────────────────────┘</span></div>
+                                <div class="terminal-line"><span class="terminal-highlight">=== Slot 1 | Dante | Lvl 1 ===</span></div>
+                                <div class="terminal-line"><span class="terminal-output">Health: [████████████████████] 100/100</span></div>
+                                <div class="terminal-line"><span class="terminal-gold">Gold: 50 | SP: 0 | Items: [None]</span></div>
+                                <div class="terminal-line"><span class="terminal-output">You are in the Village of Oakhaven.</span></div>
                                 <div class="terminal-line"></div>
-                                <div class="terminal-line"><span class="terminal-output">--- CHARACTER SLOTS ---</span></div>
-                                <div class="terminal-line"><span class="terminal-output">[1] Valdric (Lvl 4) - forest</span> <span class="terminal-gold">💰 340</span></div>
-                                <div class="terminal-line"><span class="terminal-output">[2] -- EMPTY --</span></div>
-                                <div class="terminal-line"><span class="terminal-output">[3] -- EMPTY --</span></div>
+                                <div class="terminal-line"><span class="terminal-output">1) Go to the Forest</span></div>
+                                <div class="terminal-line"><span class="terminal-output">2) Enter Shop</span></div>
+                                <div class="terminal-line"><span class="terminal-output">3) Visit Zen Garden</span></div>
+                                <div class="terminal-line"><span class="terminal-output">4) Visit the Wise Man</span></div>
+                                <div class="terminal-line"><span class="terminal-output">7) What should I do next?</span></div>
                                 <div class="terminal-line"></div>
-                                <div class="terminal-line"><span class="terminal-output">Select a slot:</span></div>
-                                <div class="terminal-line"><span class="terminal-prompt">></span> <span class="terminal-cursor">1</span></div>
+                                <div class="terminal-line"><span class="terminal-output">Select an option:</span> <span class="terminal-cursor">7</span></div>
+                                <div class="terminal-line"><span class="terminal-highlight">You can afford the Steel Sword. Go to the Shop.</span></div>
+                                
                             </div>
                         </div>
                     </div>
@@ -1296,43 +1311,43 @@
             <div class="inside-grid">
                 <div class="inside-card">
                     <div class="inside-icon">⚔️</div>
-                    <h3>Combat System</h3>
-                    <p>Turn-based battles with health bars, status effects (freeze, poison, burn, stun), damage calculation & coordinated party strikes.</p>
+                    <h3>Combat</h3>
+                    <p>Turn-based battles with health bars and effects such as freeze, poison and stun.</p>
                 </div>
                 <div class="inside-card">
                     <div class="inside-icon">💰</div>
                     <h3>Loot & Gold</h3>
-                    <p>Collect gold, find equipment, discover relics. Steel Sword, Forsaken Blade, and more legendary items await.</p>
+                    <p>Earn gold, buy gear and find treasures like the Steel Sword and the Moon Pearl.</p>
                 </div>
                 <div class="inside-card">
                     <div class="inside-icon">📈</div>
                     <h3>Level Up</h3>
-                    <p>Earn XP, level up, unlock skill points. Each level grants stat boosts and new abilities.</p>
+                    <p>Earn experience. Each level gives you more health and hits harder.</p>
                 </div>
                 <div class="inside-card">
-                    <div class="inside-icon">👥</div>
-                    <h3>Party Multiplayer</h3>
-                    <p>Team up with friends. Join rooms, chat, send whispers, invite to parties.</p>
+                    <div class="inside-icon">🧠</div>
+                    <h3>Smart Quizzes</h3>
+                    <p>Questions get harder as you improve, and the ones you missed come back.</p>
                 </div>
                 <div class="inside-card">
-                    <div class="inside-icon">🏆</div>
-                    <h3>Party Quests</h3>
-                    <p>Monster Hunt, Void Expedition, Frost Pact, Sun Covenant. Multi-phase dungeons with coordinated strategies.</p>
+                    <div class="inside-icon">🧭</div>
+                    <h3>Guide</h3>
+                    <p>Stuck? Get a hint, open your quest journal or look at the map.</p>
                 </div>
                 <div class="inside-card">
                     <div class="inside-icon">🤖</div>
                     <h3>AI Wise Man</h3>
-                    <p>In-game AI helper powered by Gemini or Cloudflare. Get hints, lore, and guidance without leaving.</p>
+                    <p>Ask him anything about your adventure. No setup and no key needed.</p>
+                </div>
+                <div class="inside-card">
+                    <div class="inside-icon">👥</div>
+                    <h3>Play Together</h3>
+                    <p>See who is online, say a ready-made phrase and climb the weekly quiz board.</p>
                 </div>
                 <div class="inside-card">
                     <div class="inside-icon">💾</div>
                     <h3>5 Save Slots</h3>
-                    <p>Separate characters. Try different builds, share with friends, or restart fresh.</p>
-                </div>
-                <div class="inside-card">
-                    <div class="inside-icon">🌍</div>
-                    <h3>Open World</h3>
-                    <p>15+ locations. Villages, forests, deserts, arctic, glitch zones. Your choices shape the journey.</p>
+                    <p>Five separate heroes on one computer.</p>
                 </div>
             </div>
         </div>
@@ -1348,25 +1363,25 @@
                 <div class="location-card">
                     <div class="location-icon">🏠</div>
                     <h3>The Village</h3>
-                    <p>Your starting point. Visit the tavern, shops, and gather information.</p>
+                    <p>Your starting point. Visit the shop, the garden, the wise man and the Knowledge Hall.</p>
                     <span class="location-difficulty difficulty-easy">Beginner</span>
                 </div>
                 <div class="location-card">
                     <div class="location-icon">🌲</div>
                     <h3>The Forest</h3>
-                    <p>Gather resources, fight goblins and wolves. Find the hidden ruins.</p>
+                    <p>A crossroads with a hungry Beast to the south and hidden ruins.</p>
                     <span class="location-difficulty difficulty-easy">Easy</span>
                 </div>
                 <div class="location-card">
                     <div class="location-icon">🌊</div>
                     <h3>The River</h3>
-                    <p>Water-based puzzles and aquatic enemies. Access the harbor.</p>
+                    <p>A troll hides behind the waterfall. The harbor lies to the east.</p>
                     <span class="location-difficulty difficulty-medium">Medium</span>
                 </div>
                 <div class="location-card">
                     <div class="location-icon">🏰</div>
                     <h3>The Lighthouse</h3>
-                    <p>Mid-game challenge. Battle through tide caves to reach the beacon.</p>
+                    <p>Climb the beacon by the harbor and look for hidden supplies.</p>
                     <span class="location-difficulty difficulty-medium">Medium</span>
                 </div>
                 <div class="location-card">
@@ -1384,7 +1399,7 @@
                 <div class="location-card">
                     <div class="location-icon">❄️</div>
                     <h3>The Arctic</h3>
-                    <p>Frost giants and ice caves. Challenge the Great White Wyrm.</p>
+                    <p>Face the Frost Giant on the cliffs, and find the glitched portal.</p>
                     <span class="location-difficulty difficulty-hard">Hard</span>
                 </div>
                 <div class="location-card">
@@ -1408,11 +1423,11 @@
             <div class="combat-content">
                 <div>
                     <h2 style="font-family: var(--font-display); font-size: 36px; margin-bottom: 16px;">Turn-Based Combat</h2>
-                    <p style="color: var(--text-secondary); font-size: 17px; margin-bottom: 32px;">Strategic battles with visible health bars, damage calculations, and status effects. Freeze enemies, poison them, burn for damage-over-time, or stun for tactical advantage. Party members can coordinate strikes for massive damage.</p>
+                    <p style="color: var(--text-secondary); font-size: 17px; margin-bottom: 32px;">Strategic battles with visible health bars, damage calculations, and status effects. Freeze enemies, poison them, burn for damage-over-time, or stun for tactical advantage. Buy better gear and level up before the toughest fights.</p>
                     <ul style="color: var(--text-secondary); list-style: none;">
                         <li style="margin-bottom: 12px;">✓ <strong style="color: var(--text-primary);">Health Bars</strong> — See enemy HP in real-time</li>
                         <li style="margin-bottom: 12px;">✓ <strong style="color: var(--text-primary);">Status Effects</strong> — Freeze, Poison, Burn, Stun</li>
-                        <li style="margin-bottom: 12px;">✓ <strong style="color: var(--text-primary);">Coordinated Strikes</strong> — Party attacks deal bonus damage</li>
+                        <li style="margin-bottom: 12px;">✓ <strong style="color: var(--text-primary);">Gear</strong> — A better sword hits harder</li>
                         <li style="margin-bottom: 12px;">✓ <strong style="color: var(--text-primary);">Loot Drops</strong> — Gold, XP, and equipment</li>
                     </ul>
                 </div>
@@ -1420,7 +1435,7 @@
                     <h3>⚔️ Combat Encounter</h3>
                     <div class="health-label">
                         <span>Frost Giant</span>
-                        <span class="health-bar-fill" style="width: 60%; display: block;">108 / 180</span>
+                        <span>108 / 180</span>
                     </div>
                     <div class="health-bar">
                         <div class="health-bar-fill" style="width: 60%;"></div>
@@ -1435,7 +1450,7 @@
                     <div class="combat-log">
                         <div class="combat-log-line"><span class="terminal-prompt">></span> <span class="damage">You strike for 32 damage!</span></div>
                         <div class="combat-log-line"><span class="terminal-output">Frost Giant hits you for 15 damage!</span></div>
-                        <div class="combat-log-line"><span class="status-effect">You areFrozen for 1 turn!</span></div>
+                        <div class="combat-log-line"><span class="status-effect">You are frozen for 1 turn!</span></div>
                     </div>
                 </div>
             </div>
@@ -1445,61 +1460,45 @@
     <section id="quests" class="quests">
         <div class="container">
             <div class="section-header">
-                <h2>Party Quests</h2>
-                <p>Team up with friends for epic multi-phase dungeon adventures</p>
+                <h2>Learn While You Play</h2>
+                <p>Maths, science and geography, hidden inside the adventure</p>
             </div>
             <div class="quests-grid">
                 <div class="quest-card">
                     <div class="quest-header">
-                        <div class="quest-icon">👹</div>
+                        <div class="quest-icon">🦉</div>
                         <div>
-                            <h3>Monster Hunt</h3>
+                            <h3>Hall of Wisdom</h3>
                         </div>
                     </div>
-                    <p>Track the beast lord through its lair. Clear outer sentries, purge the depths, face the alpha.</p>
-                    <div class="quest-rewards">
-                        <div class="quest-reward">🎯 180 XP</div>
-                        <div class="quest-reward">💰 180 Gold</div>
-                    </div>
+                    <p>Answer the wise man to get in. Three right in a row and the questions step up.</p>
                 </div>
                 <div class="quest-card">
                     <div class="quest-header">
-                        <div class="quest-icon">🌌</div>
+                        <div class="quest-icon">🏆</div>
                         <div>
-                            <h3>Void Expedition</h3>
+                            <h3>Millionaire Hall</h3>
                         </div>
                     </div>
-                    <p>Explore a fractured reality. Stabilize the entry, descend into shards, seal the void core.</p>
-                    <div class="quest-rewards">
-                        <div class="quest-reward">🎯 220 XP</div>
-                        <div class="quest-reward">💰 220 Gold</div>
-                    </div>
+                    <p>Tougher questions, two lifelines and a weekly leaderboard.</p>
                 </div>
                 <div class="quest-card">
                     <div class="quest-header">
-                        <div class="quest-icon">❄️</div>
+                        <div class="quest-icon">🗺️</div>
                         <div>
-                            <h3>Frost Pact</h3>
+                            <h3>Quest Journal</h3>
                         </div>
                     </div>
-                    <p>Challenge the Frost Wyrm. Shatter glacier wards, climb the peak, slay the ancient dragon.</p>
-                    <div class="quest-rewards">
-                        <div class="quest-reward">🎯 200 XP</div>
-                        <div class="quest-reward">💰 200 Gold</div>
-                    </div>
+                    <p>See what you have done and what is left before the Dragon.</p>
                 </div>
                 <div class="quest-card">
                     <div class="quest-header">
-                        <div class="quest-icon">☀️</div>
+                        <div class="quest-icon">🔒</div>
                         <div>
-                            <h3>Sun Covenant</h3>
+                            <h3>Safe by Design</h3>
                         </div>
                     </div>
-                    <p>Ignite the dawn temple. Break through burning dunes, face the Sunbound Colossus.</p>
-                    <div class="quest-rewards">
-                        <div class="quest-reward">🎯 240 XP</div>
-                        <div class="quest-reward">💰 240 Gold</div>
-                    </div>
+                    <p>Players can only say ready-made phrases to each other. No accounts. Others see your character name and where you are.</p>
                 </div>
             </div>
         </div>
@@ -1510,7 +1509,7 @@
             <div class="install-content">
                 <div class="install-text">
                     <h2>Start Playing — Free</h2>
-                    <p>Install in seconds with Homebrew, or download a binary directly. Works on macOS, Linux, and Windows. No account needed, no microtransactions.</p>
+                    <p>Install in seconds with Homebrew, or download a binary directly. Works on macOS, Linux, and Windows. No account needed, no microtransactions. Save files stay on your computer.</p>
                     <a href="https://github.com/MaizerGomes/magicadvanture/releases" class="btn btn-primary">
                         <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0l-12 12h8v12h8v-12h8z"/></svg>
                         Download Latest Release
@@ -1552,10 +1551,12 @@
                     <a href="https://github.com/MaizerGomes/magicadvanture">GitHub</a>
                     <a href="https://github.com/MaizerGomes/magicadvanture/releases">Releases</a>
                     <a href="https://github.com/MaizerGomes/magicadvanture/issues">Issues</a>
+                    <a href="https://github.com/MaizerGomes/magicadvanture/blob/master/LICENSE">MIT License</a>
+                    <a href="pt/" lang="pt">Português</a>
                 </div>
             </div>
             <div class="footer-copyright">
-                Built with 💛 by Dante Gomes
+                Created by Dante Gomes · Built with 💛 at eKutiva
             </div>
         </div>
     </footer>
