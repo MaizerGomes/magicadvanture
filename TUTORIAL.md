@@ -7,7 +7,7 @@ This guide explains the core loop, progression, and the main systems that matter
 ## 0. Storage and Online
 
 - Characters are saved on your computer and the game works without internet.
-- When online, other players can see your character name and room. You can only say ready-made phrases.
+- When online, other players see a made-up nickname and your room, never what you typed. You can only say ready-made phrases.
 - `MAGIC_ADVENTURE_SERVER=off` turns everything online off.
 
 ## 1. Start

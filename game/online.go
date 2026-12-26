@@ -50,6 +50,7 @@ type RoomMessage struct {
 
 type RoomState struct {
 	Week     string         `json:"week"`
+	You      string         `json:"you"` // the name other players see
 	Players  []OnlinePlayer `json:"players"`
 	Messages []RoomMessage  `json:"messages"`
 }

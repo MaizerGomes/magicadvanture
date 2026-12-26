@@ -3,10 +3,12 @@ import { DurableObject } from "cloudflare:workers";
 // Keep in step with chatPhrases in game/online.go. Players can only send these, never free text.
 const PHRASES = 8;
 const ROOM = /^[a-z0-9_]{1,32}$/;
-const QID = /^[a-z0-9:+x-]{1,40}$/;
+const QID = /^(t:[a-z]{2,20}|m:[+x-]:\d{1,2}:\d{1,2})$/;
 
 const json = (body, status = 200) => Response.json(body, { status });
-const cleanName = (n) => String(n ?? "").replace(/[^\p{L}\p{N} ]/gu, "").trim().slice(0, 16) || "Hero";
+// Nothing a player types is ever shown to another player: the public name is made from their id.
+const NAMES = ["Aldo", "Bruma", "Cosmo", "Dara", "Ember", "Faro", "Gala", "Ivo", "Juno", "Kiko", "Luma", "Mira", "Nilo", "Orla", "Pipo", "Rumo"];
+export const nickname = (id) => `${NAMES[parseInt(id.slice(0, 2), 16) % NAMES.length]} ${parseInt(id.slice(2, 6), 16) % 1000}`;
 
 // Monday of the current week, used as the leaderboard key.
 export const weekKey = (now) => {
@@ -28,7 +30,7 @@ export class World extends DurableObject {
       CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT, room TEXT, seen INTEGER);
       CREATE TABLE IF NOT EXISTS says (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT, name TEXT, room TEXT, phrase INTEGER, at INTEGER);
       CREATE TABLE IF NOT EXISTS scores (week TEXT, id TEXT, name TEXT, score INTEGER, at INTEGER, PRIMARY KEY (week, id));
-      CREATE TABLE IF NOT EXISTS answers (qid TEXT, id TEXT, choice INTEGER, PRIMARY KEY (qid, id));
+      CREATE TABLE IF NOT EXISTS votes (qid TEXT, id TEXT, choice INTEGER, at INTEGER, PRIMARY KEY (qid, id));
       CREATE TABLE IF NOT EXISTS usage (key TEXT PRIMARY KEY, n INTEGER, at INTEGER);
     `);
   }
@@ -54,18 +56,18 @@ export class World extends DurableObject {
     let body = {};
     if (request.method === "POST") {
       const text = await request.text();
-      if (text.length > 2000) return json({ error: "too big" }, 413);
       try { body = JSON.parse(text) ?? {}; } catch { return json({ error: "bad json" }, 400); }
     }
     const route = `${request.method} ${pathname}`;
 
     if (route === "POST /v1/beat") {
       if (!ROOM.test(body.room)) return json({ error: "bad room" }, 400);
-      this.sql.exec("INSERT OR REPLACE INTO players VALUES (?, ?, ?, ?)", id, cleanName(body.name), body.room, now);
+      this.sql.exec("INSERT OR REPLACE INTO players VALUES (?, ?, ?, ?)", id, nickname(id), body.room, now);
       this.sql.exec("DELETE FROM players WHERE seen < ?", now - 120_000);
       this.sql.exec("DELETE FROM says WHERE at < ?", now - 600_000);
       return json({
         week: weekKey(now),
+        you: nickname(id),
         players: this.sql.exec("SELECT name, room FROM players WHERE id != ? ORDER BY seen DESC LIMIT 20", id).toArray(),
         messages: this.sql.exec("SELECT name, phrase FROM says WHERE room = ? ORDER BY n DESC LIMIT 6", body.room).toArray().reverse(),
       });
@@ -75,7 +77,7 @@ export class World extends DurableObject {
       const p = body.phrase;
       if (!ROOM.test(body.room) || !Number.isInteger(p) || p < 0 || p >= PHRASES) return json({ error: "bad message" }, 400);
       if (!this.allow(`say:${id}:${Math.floor(now / 60_000)}`, 10, now)) return json({ error: "slow down" }, 429);
-      this.sql.exec("INSERT INTO says (id, name, room, phrase, at) VALUES (?, ?, ?, ?, ?)", id, cleanName(body.name), body.room, p, now);
+      this.sql.exec("INSERT INTO says (id, name, room, phrase, at) VALUES (?, ?, ?, ?, ?)", id, nickname(id), body.room, p, now);
       return json({ ok: true });
     }
 
@@ -87,19 +89,21 @@ export class World extends DurableObject {
       if (!this.allow(`score:${id}:${Math.floor(now / 60_000)}`, 10, now)) return json({ error: "slow down" }, 429);
       this.sql.exec(
         "INSERT INTO scores VALUES (?, ?, ?, 100, ?) ON CONFLICT(week, id) DO UPDATE SET score = score + 100, name = excluded.name, at = excluded.at",
-        weekKey(now), id, cleanName(body.name), now);
+        weekKey(now), id, nickname(id), now);
       return json({ week: weekKey(now), scores: this.top(weekKey(now)) });
     }
 
     if (route === "POST /v1/answer") {
       if (!QID.test(body.qid) || ![0, 1, 2, 3].includes(body.choice)) return json({ error: "bad answer" }, 400);
-      this.sql.exec("INSERT OR IGNORE INTO answers VALUES (?, ?, ?)", body.qid, id, body.choice);
+      if (!this.allow(`answer:${ip}:${Math.floor(now / 86400_000)}`, 500, now)) return json({ error: "slow down" }, 429);
+      this.sql.exec("DELETE FROM votes WHERE at < ?", now - 90 * 86400_000);
+      this.sql.exec("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", body.qid, id, body.choice, now);
       return json({ ok: true });
     }
 
     if (route === "GET /v1/audience") {
       const votes = [0, 0, 0, 0];
-      for (const r of this.sql.exec("SELECT choice, COUNT(*) AS n FROM answers WHERE qid = ? GROUP BY choice", searchParams.get("qid") ?? "")) {
+      for (const r of this.sql.exec("SELECT choice, COUNT(*) AS n FROM votes WHERE qid = ? GROUP BY choice", searchParams.get("qid") ?? "")) {
         votes[r.choice] = r.n;
       }
       return json({ votes });
@@ -109,7 +113,7 @@ export class World extends DurableObject {
       const question = String(body.question ?? "").trim().slice(0, 300);
       if (!question || !ROOM.test(body.room)) return json({ error: "bad question" }, 400);
       const day = Math.floor(now / 86400_000);
-      if (!this.allow(`wise:${id}:${day}`, 30, now) || !this.allow(`wise:all:${day}`, 400, now)) {
+      if (!this.allow(`wise:ip:${ip}:${day}`, 60, now) || !this.allow(`wise:${id}:${day}`, 30, now) || !this.allow(`wise:all:${day}`, 400, now)) {
         return json({ error: "The wise man is resting. Come back tomorrow." }, 429);
       }
       const out = await this.env.AI.run(this.env.MODEL, {
@@ -140,6 +144,9 @@ export class World extends DurableObject {
 export default {
   fetch(request, env) {
     if (new URL(request.url).pathname === "/v1/health") return json({ ok: true });
+    // Refuse big bodies before reading them.
+    const length = request.headers.get("Content-Length");
+    if (request.method === "POST" && (length === null || Number(length) > 2000)) return json({ error: "too big" }, 413);
     return env.WORLD.get(env.WORLD.idFromName("world")).fetch(request);
   },
 };

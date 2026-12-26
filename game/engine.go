@@ -429,6 +429,9 @@ func (e *Engine) printConnectivity() {
 
 func (e *Engine) printRoom() {
 	lang := e.State.Language
+	if e.room.You != "" {
+		fmt.Printf("%s: %s\n", tr(lang, "Other players see you as", "Os outros jogadores vêem-te como"), e.room.You)
+	}
 	if len(e.room.Players) > 0 {
 		var names []string
 		for _, p := range e.room.Players {
