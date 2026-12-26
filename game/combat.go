@@ -124,6 +124,9 @@ func TickCombatStatuses(gs *GameState) []string {
 	if msg := tickCombatStatus(gs, false); msg != "" {
 		messages = append(messages, msg)
 	}
+	if gs.Health <= 0 {
+		gs.IsGameOver = true
+	}
 	return messages
 }
 

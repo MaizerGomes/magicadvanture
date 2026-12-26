@@ -265,7 +265,7 @@ func CreateWorld() map[string]*Room {
 		ID:          "moonwell",
 		Description: "A tide-fed Moonwell tucked behind the harbor. The water glows when you speak softly.",
 		Actions: []Action{
-			{ID: "draw_moonlight", Description: "Draw Moonlight Water", IsAvailable: func(gs *GameState) bool { return !gs.HasMoonCharm }, Result: func(gs *GameState) string {
+			{ID: "draw_moonlight", Description: "Draw Moonlight Water", IsAvailable: func(gs *GameState) bool { return !gs.HasMoonCharm && !gs.HasTriptychBlessing }, Result: func(gs *GameState) string {
 				if gs.HasMoonCharm {
 					return "The Moonwell is already calm."
 				}
@@ -286,7 +286,7 @@ func CreateWorld() map[string]*Room {
 		ID:          "tide_caves",
 		Description: "Low caves carved by the tide. Something bright glints beneath the foam.",
 		Actions: []Action{
-			{ID: "recover_pearl", Description: "Recover the Moon Pearl", IsAvailable: func(gs *GameState) bool { return !gs.HasMoonPearl }, Result: func(gs *GameState) string {
+			{ID: "recover_pearl", Description: "Recover the Moon Pearl", IsAvailable: func(gs *GameState) bool { return !gs.HasMoonPearl && !gs.HasSageBlessing }, Result: func(gs *GameState) string {
 				if gs.HasMoonPearl {
 					return "You already recovered the Moon Pearl."
 				}
@@ -328,7 +328,7 @@ func CreateWorld() map[string]*Room {
 		ID:          "old_ruins",
 		Description: "Collapsed stone arches and broken mosaics. The forest hides this place from casual travelers.",
 		Actions: []Action{
-			{ID: "study_ruins", Description: "Study the Ancient Tablets", IsAvailable: func(gs *GameState) bool { return !gs.HasRuinsToken }, Result: func(gs *GameState) string {
+			{ID: "study_ruins", Description: "Study the Ancient Tablets", IsAvailable: func(gs *GameState) bool { return !gs.HasRuinsToken && !gs.HasTriptychBlessing }, Result: func(gs *GameState) string {
 				if gs.HasRuinsToken {
 					return "You already deciphered the tablets."
 				}
@@ -435,7 +435,7 @@ func CreateWorld() map[string]*Room {
 		ID:          "frost_giant",
 		Description: "The Frost Giant roars!",
 		Actions: []Action{
-			{ID: "fight", Description: "Attack Giant", Result: func(gs *GameState) string {
+			{ID: "fight", Description: "Attack Giant", IsAvailable: func(gs *GameState) bool { return !gs.IsFrostGiantDead }, Result: func(gs *GameState) string {
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
 				if blocked {
@@ -476,8 +476,35 @@ func CreateWorld() map[string]*Room {
 				if gs.Level < 4 {
 					return "The Dragon laughs. You are too weak! (Reach Lvl 4)"
 				}
-				gs.IsGameOver = true
-				return "YOU DID IT! You slew the Dragon and became a legend of Oakhaven! THE END."
+				if gs.MonsterHealth <= 0 {
+					BeginCombat(gs, 300)
+				}
+				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
+				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
+				if blocked {
+					return joinCombatMessages(append(messages, "The Dragon's roar leaves you unable to swing.")...)
+				}
+
+				dmg := AttackDamage(gs, 20)
+				gs.MonsterHealth -= dmg
+				messages = append(messages, fmt.Sprintf("You strike the Dragon for %d damage.", dmg))
+				DrawEnemyHealthBar("Dragon", gs.MonsterHealth, 300)
+
+				if gs.MonsterHealth <= 0 {
+					gs.IsGameOver = true
+					ClearCombatStatus(gs)
+					return joinCombatMessages(append(messages, "YOU DID IT! You slew the Dragon and became a legend of Oakhaven! THE END.")...)
+				}
+
+				messages = append(messages, MonsterCounterAttack(gs, "The Dragon", 22, CombatStatusBurn, 1))
+				return joinCombatMessages(messages...)
+			}},
+			{ID: "go_desert", Description: "Climb down to the Desert", Type: MoveAction, Result: func(gs *GameState) string {
+				gs.Transition("desert")
+				return "You climb down to the desert."
 			}},
 			{ID: "go_observatory", Description: "Climb to the Observatory", Type: MoveAction, Result: func(gs *GameState) string {
 				gs.Transition("observatory")
@@ -490,7 +517,7 @@ func CreateWorld() map[string]*Room {
 		ID:          "observatory",
 		Description: "A ruined observatory where the sky feels close enough to touch.",
 		Actions: []Action{
-			{ID: "study_stars", Description: "Align the Star Map", IsAvailable: func(gs *GameState) bool { return !gs.HasStarMap }, Result: func(gs *GameState) string {
+			{ID: "study_stars", Description: "Align the Star Map", IsAvailable: func(gs *GameState) bool { return !gs.HasStarMap && !gs.HasTriptychBlessing }, Result: func(gs *GameState) string {
 				if gs.HasStarMap {
 					return "The star map is already fixed in your notes."
 				}

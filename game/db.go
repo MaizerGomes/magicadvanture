@@ -112,9 +112,7 @@ func (s *Store) Close() error {
 	return nil
 }
 
-func (s *Store) ensureSchema() error {
-	schema := `
-CREATE TABLE IF NOT EXISTS saves (
+const savesColumns = `
 	id INTEGER PRIMARY KEY,
 	player_name TEXT NOT NULL,
 	current_room_id TEXT NOT NULL,
@@ -163,87 +161,76 @@ CREATE TABLE IF NOT EXISTS saves (
 	last_action_message TEXT NOT NULL DEFAULT '',
 	last_seen INTEGER NOT NULL,
 	created_at INTEGER NOT NULL,
-	updated_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_saves_last_seen ON saves(last_seen);
-CREATE INDEX IF NOT EXISTS idx_saves_updated_at ON saves(updated_at);
-CREATE INDEX IF NOT EXISTS idx_saves_online_id ON saves(online_id);
+	updated_at INTEGER NOT NULL,
+	flags TEXT NOT NULL DEFAULT '[]'
+`
+
+const extraSchema = `
 CREATE TABLE IF NOT EXISTS app_settings (
 	key TEXT PRIMARY KEY,
 	value TEXT NOT NULL,
 	updated_at INTEGER NOT NULL
 );
 `
-	if err := s.execSQL(schema); err != nil {
+
+const savesIndexes = `
+CREATE INDEX IF NOT EXISTS idx_saves_last_seen ON saves(last_seen);
+CREATE INDEX IF NOT EXISTS idx_saves_updated_at ON saves(updated_at);
+CREATE INDEX IF NOT EXISTS idx_saves_online_id ON saves(online_id);
+`
+
+func (s *Store) ensureSchema() error {
+	if err := s.execSQL("CREATE TABLE IF NOT EXISTS saves (" + savesColumns + ");" + extraSchema); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("flags", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
+	if err := s.addMissingColumns(); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("online_id", "TEXT NOT NULL DEFAULT ''"); err != nil {
+	// Indexes come last: older saves only get some of these columns above.
+	if err := s.execSQL(savesIndexes); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("online_relics", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
+	return s.execSQL(`UPDATE saves SET online_id = 'slot-' || id || '-' || lower(hex(randomblob(8))) WHERE online_id = '' OR online_id IS NULL;`)
+}
+
+// addMissingColumns upgrades a save from an older version, keeping a copy of the file as it was.
+func (s *Store) addMissingColumns() error {
+	rows, err := s.queryTableInfo()
+	if err != nil {
 		return err
 	}
-	if err := s.ensureColumn("last_notification_seen", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+	have := map[string]bool{}
+	for _, row := range rows {
+		have[strings.ToLower(row.Name)] = true
+	}
+	var alters []string
+	for _, line := range strings.Split(savesColumns, ",\n") {
+		definition := strings.TrimSpace(line)
+		name, kind, _ := strings.Cut(definition, " ")
+		if name == "" || have[name] {
+			continue
+		}
+		// SQLite cannot add a required column to existing rows without a value for them.
+		if strings.Contains(kind, "NOT NULL") && !strings.Contains(kind, "DEFAULT") {
+			if strings.HasPrefix(kind, "TEXT") {
+				definition += " DEFAULT ''"
+			} else {
+				definition += " DEFAULT 0"
+			}
+		}
+		alters = append(alters, "ALTER TABLE saves ADD COLUMN "+definition+";")
+	}
+	if len(alters) == 0 {
+		return nil
+	}
+	data, err := os.ReadFile(s.path)
+	if err != nil {
 		return err
 	}
-	if err := s.ensureColumn("last_action_message", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
+	if err := os.WriteFile(s.path+".bak", data, 0o600); err != nil {
+		return fmt.Errorf("could not back up the save before upgrading it: %w", err)
 	}
-	if err := s.ensureColumn("player_combat_status", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("player_combat_turns", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("monster_combat_status", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("monster_combat_turns", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("has_moon_pearl", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("has_sage_blessing", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("has_ruins_token", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("has_moon_charm", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("has_star_map", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("has_triptych_blessing", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("consecutive_wrong_answers", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("millionaire_points", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("lifeline_audience_used", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("lifeline_wiseman_used", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("millionaire_streak_id", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
-	}
-	if err := s.ensureColumn("language", "TEXT NOT NULL DEFAULT 'en'"); err != nil {
-		return err
-	}
-	if err := s.execSQL(`UPDATE saves SET online_id = 'slot-' || id || '-' || lower(hex(randomblob(8))) WHERE online_id = '' OR online_id IS NULL;`); err != nil {
-		return err
-	}
-	return nil
+	return s.execSQL("BEGIN;" + strings.Join(alters, "") + "COMMIT;")
 }
 
 func (s *Store) SetSetting(key, value string) error {
@@ -526,19 +513,6 @@ func (s *Store) queryJSON(query string) ([]byte, error) {
 		return nil, err
 	}
 	return json.Marshal(out)
-}
-
-func (s *Store) ensureColumn(name, definition string) error {
-	rows, err := s.queryTableInfo()
-	if err != nil {
-		return err
-	}
-	for _, row := range rows {
-		if strings.EqualFold(row.Name, name) {
-			return nil
-		}
-	}
-	return s.execSQL(fmt.Sprintf(`ALTER TABLE saves ADD COLUMN %s %s;`, name, definition))
 }
 
 func (s *Store) queryRecords(query string) ([]sqliteSaveRecord, error) {

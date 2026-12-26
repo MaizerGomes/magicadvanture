@@ -11,7 +11,14 @@ func TestSlayingTheDragonIsAWinNotADeath(t *testing.T) {
 	gs.World = CreateWorld()
 	gs.CurrentRoomID = "mountain"
 	gs.Level = 4
-	gs.World["mountain"].Actions[0].Result(gs)
+	gs.HasSteelSword = true
+	for range 30 {
+		gs.Health = gs.MaxHealth
+		gs.World["mountain"].Actions[0].Result(gs)
+		if gs.IsGameOver {
+			break
+		}
+	}
 	if !gs.HasWon() {
 		t.Fatal("dragon slain but not counted as a win")
 	}

@@ -16,14 +16,20 @@ func tr(lang, en, pt string) string {
 func NextStep(gs *GameState) string {
 	t := func(en, pt string) string { return tr(gs.Language, en, pt) }
 	switch {
+	case gs.Health*2 < gs.MaxHealth && gs.Gold < 20:
+		return t("You are hurt and a potion costs 20 gold. Earn some first: answer the challenge at the Hall of Wisdom, in the Knowledge Hall.", "Estás ferido e uma poção custa 20 de ouro. Ganha algum primeiro: responde ao desafio do Salão da Sabedoria, no Salão do Saber.")
 	case gs.Health*2 < gs.MaxHealth:
 		return t("You are hurt. Buy a potion in the Shop before fighting.", "Estás ferido. Compra uma poção na Loja antes de lutar.")
 	case !gs.HasSteelSword && gs.Gold >= 50:
 		return t("You can afford the Steel Sword. Go to the Shop.", "Já podes comprar a Espada de Aço. Vai à Loja.")
+	case !gs.HasSunAmulet && !gs.HasWater && gs.Gold < 10:
+		return t("You need 10 gold for a Water Skin. Answer the challenge at the Hall of Wisdom to earn some.", "Precisas de 10 de ouro para um Cantil. Responde ao desafio do Salão da Sabedoria para o ganhar.")
 	case !gs.HasSunAmulet && !gs.HasWater:
 		return t("The desert needs water. Buy a Water Skin in the Shop (10 gold).", "O deserto pede água. Compra um Cantil na Loja (10 de ouro).")
 	case !gs.HasSunAmulet:
 		return t("Cross the forest to the desert and find the Sphinx.", "Atravessa a floresta até ao deserto e procura a Esfinge.")
+	case !gs.HasIceCrystal && !gs.HasFurCoat && gs.Gold < 40:
+		return t("You need 40 gold for a Fur Coat. Fight the troll in the river cave, or take on the quizzes.", "Precisas de 40 de ouro para um Casaco de Pele. Luta contra o troll na gruta do rio, ou responde às perguntas.")
 	case !gs.HasIceCrystal && !gs.HasFurCoat:
 		return t("The Arctic is freezing. Buy a Fur Coat in the Shop (40 gold).", "O Ártico é gelado. Compra um Casaco de Pele na Loja (40 de ouro).")
 	case !gs.HasIceCrystal:

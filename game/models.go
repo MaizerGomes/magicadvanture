@@ -221,6 +221,7 @@ func (gs *GameState) Transition(roomID string) string {
 	if _, ok := gs.World[roomID]; ok {
 		gs.CurrentRoomID = roomID
 		gs.ClearCombatState()
+		gs.MonsterHealth = 0 // each encounter starts its own; leaving a fight resets it
 		return ""
 	}
 	return fmt.Sprintf("Error: Room %s not found", roomID)

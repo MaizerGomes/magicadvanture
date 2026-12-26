@@ -85,6 +85,9 @@ func main() {
 
 	if gs == nil {
 		gs = createNewCharacter(reader, slotID, lang)
+		if err := store.ForgetLearner(slotID); err != nil {
+			log.Printf("Could not clear the old quiz history: %v", err)
+		}
 	}
 	gs.Language = lang
 

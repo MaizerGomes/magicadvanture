@@ -17,6 +17,7 @@ type Engine struct {
 	Online  *OnlineService
 	WiseMan *WiseManService
 	room    RoomState
+	saveErr error
 }
 
 type MenuSection struct {
@@ -48,7 +49,7 @@ func (e *Engine) RunMillionaireGame(reader *bufio.Reader) {
 		fmt.Println(ColorYellow + "=== " + tr(lang, "MILLIONAIRE HALL", "SALÃO DOS MILIONÁRIOS") + " ===" + ColorReset)
 		fmt.Printf("%s: %d\n\n", tr(lang, "Your points", "Os teus pontos"), e.State.MillionairePoints)
 		if len(board.Scores) > 0 {
-			fmt.Println("--- " + tr(lang, "TOP PLAYERS THIS WEEK", "MELHORES DA SEMANA") + " ---")
+			fmt.Println("--- " + tr(lang, "THIS WEEK, JUST FOR FUN", "ESTA SEMANA, SÓ POR DIVERSÃO") + " ---")
 			for i, s := range board.Scores {
 				fmt.Printf("[%d] %s - %d\n", i+1, s.Name, s.Score)
 			}
@@ -150,8 +151,8 @@ func (e *Engine) handleMillionaireChallenge(reader *bufio.Reader) bool {
 		if choice == challenge.CorrectIndex+1 {
 			e.State.MillionairePoints += 100
 			e.State.Gold += 50
-			if e.Online.Enabled() {
-				_ = e.Online.AddScore(e.State)
+			if e.Online.Enabled() && e.Online.AddScore(e.State) != nil {
+				fmt.Println(tr(lang, "(This point could not be added to the weekly board.)", "(Este ponto não entrou na tabela da semana.)"))
 			}
 			fmt.Println(ColorGreen + tr(lang, "CORRECT! +100 points and 50 gold.", "CERTO! +100 pontos e 50 de ouro.") + ColorReset)
 			e.persist()
@@ -212,13 +213,21 @@ func (e *Engine) RunEducationalChallenge(reader *bufio.Reader) bool {
 		fmt.Printf("%d) %s\n", i+1, opt)
 	}
 
-	fmt.Print("\n" + TranslateText(e.State.Language, "Choose the correct answer: "))
-	input, _ := reader.ReadString('\n')
-	choice, err := strconv.Atoi(strings.TrimSpace(input))
-	right := err == nil && choice == challenge.CorrectIndex+1
+	var choice int
+	for choice < 1 || choice > len(challenge.Options) {
+		fmt.Print("\n" + TranslateText(e.State.Language, "Choose the correct answer: "))
+		input, err := reader.ReadString('\n')
+		if err != nil {
+			return false
+		}
+		choice, _ = strconv.Atoi(strings.TrimSpace(input))
+	}
+	right := choice == challenge.CorrectIndex+1
 	learner.Record(questionID, right)
 	if e.Store != nil {
-		_ = e.Store.SaveLearner(e.State.ID, learner)
+		if err := e.Store.SaveLearner(e.State.ID, learner); err != nil {
+			fmt.Println(ColorRed + tr(e.State.Language, "Your quiz progress could not be saved.", "Não foi possível gravar o progresso das perguntas.") + ColorReset)
+		}
 	}
 
 	if right {
@@ -271,6 +280,7 @@ func (e *Engine) Run() {
 		PrintHeader(e.State, e.State.Language, e.wiseManStatus())
 		e.printConnectivity()
 		e.printRoom()
+		e.printSaveWarning()
 		PrintRecentAction(e.State)
 
 		art := GetArt(e.State.CurrentRoomID)
@@ -319,9 +329,10 @@ func (e *Engine) Run() {
 		input = strings.TrimSpace(input)
 
 		if input == "exit" || input == "quit" {
-			e.persist()
-			fmt.Println(TranslateText(e.State.Language, "Game Saved. Goodbye!"))
-			return
+			if e.saveBeforeLeaving(reader) {
+				return
+			}
+			continue
 		}
 
 		choice, err := strconv.Atoi(input)
@@ -367,7 +378,9 @@ func (e *Engine) Run() {
 			PrintRecentAction(e.State)
 			fmt.Printf("\n%s\n", TranslateText(e.State.Language, resultMsg))
 			e.State.LastActionMessage = resultMsg
-			e.persist()
+			if e.persist() != nil {
+				e.printSaveWarning()
+			}
 			time.Sleep(2 * time.Second)
 		} else {
 			fmt.Println(TranslateText(e.State.Language, "Invalid selection."))
@@ -396,10 +409,32 @@ func (e *Engine) Run() {
 	}
 }
 
-func (e *Engine) persist() {
+func (e *Engine) persist() error {
+	e.saveErr = nil
 	if e.Store != nil {
-		_ = e.Store.SaveGame(e.State)
+		e.saveErr = e.Store.SaveGame(e.State)
 	}
+	return e.saveErr
+}
+
+func (e *Engine) printSaveWarning() {
+	if e.saveErr != nil {
+		fmt.Printf("%s%s: %v%s\n", ColorRed, tr(e.State.Language, "Your game is NOT saved", "O jogo NÃO foi gravado"), e.saveErr, ColorReset)
+	}
+}
+
+// saveBeforeLeaving reports whether it is fine to quit: saved, or the player chose to lose the progress.
+func (e *Engine) saveBeforeLeaving(reader *bufio.Reader) bool {
+	for e.persist() != nil {
+		e.printSaveWarning()
+		fmt.Print(tr(e.State.Language, "Press Enter to try again, or type quit to leave without saving: ", "Carrega em Enter para tentar de novo, ou escreve quit para sair sem gravar: "))
+		input, err := reader.ReadString('\n')
+		if err != nil || strings.TrimSpace(input) == "quit" {
+			return true
+		}
+	}
+	fmt.Println(TranslateText(e.State.Language, "Game Saved. Goodbye!"))
+	return true
 }
 
 func (e *Engine) refreshRoom() {

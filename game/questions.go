@@ -177,6 +177,11 @@ func (s *Store) SaveLearner(slot int, l Learner) error {
 	return s.SetSetting(fmt.Sprintf("learn:%d", slot), string(data))
 }
 
+// ForgetLearner clears the quiz history of a slot, for a new character.
+func (s *Store) ForgetLearner(slot int) error {
+	return s.DeleteSetting(fmt.Sprintf("learn:%d", slot))
+}
+
 // Shuffled turns a question into a challenge; order[i] is the canonical index of option i.
 func (q Question) Shuffled() (EducationalChallenge, []int) {
 	order := rand.Perm(4)

@@ -145,12 +145,12 @@ func (o *OnlineService) call(method, path string, in, out any) error {
 // Beat says where the player is and returns who else is around.
 func (o *OnlineService) Beat(gs *GameState) (RoomState, error) {
 	var state RoomState
-	err := o.call("POST", "/v1/beat", map[string]any{"name": gs.PlayerName, "room": gs.CurrentRoomID}, &state)
+	err := o.call("POST", "/v1/beat", map[string]any{"room": gs.CurrentRoomID}, &state)
 	return state, err
 }
 
 func (o *OnlineService) Say(gs *GameState, phrase int) error {
-	return o.call("POST", "/v1/say", map[string]any{"name": gs.PlayerName, "room": gs.CurrentRoomID, "phrase": phrase}, nil)
+	return o.call("POST", "/v1/say", map[string]any{"room": gs.CurrentRoomID, "phrase": phrase}, nil)
 }
 
 func (o *OnlineService) Leaderboard() (Leaderboard, error) {
@@ -160,7 +160,7 @@ func (o *OnlineService) Leaderboard() (Leaderboard, error) {
 }
 
 func (o *OnlineService) AddScore(gs *GameState) error {
-	return o.call("POST", "/v1/score", map[string]any{"name": gs.PlayerName}, nil)
+	return o.call("POST", "/v1/score", map[string]any{}, nil)
 }
 
 func (o *OnlineService) RecordAnswer(questionID string, choice int) error {

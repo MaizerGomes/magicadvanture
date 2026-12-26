@@ -5,7 +5,7 @@ func init() {
 	for en, pt := range map[string]string{
 		"A Shadow": "Uma Sombra", "Align the Star Map": "Alinhar o Mapa das Estrelas", "Attack Giant": "Atacar o Gigante",
 		"Attack the Beast": "Atacar a Fera", "Back to Knowledge Hall": "Voltar ao Salão do Saber", "Back to Village": "Voltar à Aldeia",
-		"Cave": "Gruta", "Challenge the Figure": "Desafiar a Figura", "Climb the Lighthouse": "Subir ao Farol",
+		"Cave": "Gruta", "Climb down to the Desert": "Descer para o Deserto", "Challenge the Figure": "Desafiar a Figura", "Climb the Lighthouse": "Subir ao Farol",
 		"Climb the beacon stairs": "Subir as escadas do farol", "Climb to the Observatory": "Subir ao Observatório",
 		"Draw Moonlight Water": "Tirar Água do Luar", "East (Harbor)": "Este (Porto)", "East (Ice Bridge)": "Este (Ponte de Gelo)",
 		"Enter Glitched Portal": "Entrar no Portal com Falhas", "Enter Hall of Wisdom (Challenge)": "Entrar no Salão da Sabedoria (Desafio)",
