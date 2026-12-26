@@ -18,6 +18,7 @@ type Engine struct {
 	WiseMan *WiseManService
 	room    RoomState
 	saveErr error
+	learner *Learner // quiz progress not yet written
 }
 
 type MenuSection struct {
@@ -224,16 +225,13 @@ func (e *Engine) RunEducationalChallenge(reader *bufio.Reader) bool {
 	}
 	right := choice == challenge.CorrectIndex+1
 	learner.Record(questionID, right)
-	if e.Store != nil {
-		if err := e.Store.SaveLearner(e.State.ID, learner); err != nil {
-			fmt.Println(ColorRed + tr(e.State.Language, "Your quiz progress could not be saved.", "Não foi possível gravar o progresso das perguntas.") + ColorReset)
-		}
-	}
+	e.learner = &learner // written with the rewards below
 
 	if right {
 		e.State.Gold += 50
 		e.State.ConsecutiveWrongAnswers = 0
 		fmt.Println(ColorGreen + TranslateText(e.State.Language, "Correct! You earned 50 gold.") + ColorReset)
+		_ = e.persist() // a failure is shown on the next screen
 		time.Sleep(2 * time.Second)
 		return true
 	}
@@ -257,6 +255,7 @@ func (e *Engine) RunEducationalChallenge(reader *bufio.Reader) bool {
 		}
 	}
 
+	_ = e.persist() // a failure is shown on the next screen
 	time.Sleep(3 * time.Second)
 	return false
 }
@@ -288,6 +287,9 @@ func (e *Engine) Run() {
 			fmt.Println(ColorYellow + art + ColorReset)
 		}
 
+		if e.State.World[e.State.CurrentRoomID] == nil {
+			e.State.CurrentRoomID = "village"
+		}
 		currentRoom := e.State.World[e.State.CurrentRoomID]
 		fmt.Printf("\n%s\n\n", TranslateRoomDescription(e.State.Language, currentRoom.ID, currentRoom.Description))
 
@@ -323,8 +325,9 @@ func (e *Engine) Run() {
 
 		fmt.Print("\n" + TranslateText(e.State.Language, "Select an option: "))
 		input, err := reader.ReadString('\n')
-		if err != nil {
-			break
+		if err != nil { // input closed: save, or at least say why not
+			e.saveBeforeLeaving(reader)
+			return
 		}
 		input = strings.TrimSpace(input)
 
@@ -399,6 +402,7 @@ func (e *Engine) Run() {
 				fmt.Println("\n" + TranslateText(e.State.Language, speech))
 			}
 		}
+		e.retrySave(reader)
 		fmt.Print("\n" + TranslateText(e.State.Language, "Try again? (yes/no): "))
 		input, _ := reader.ReadString('\n')
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(input)), "y") {
@@ -411,8 +415,20 @@ func (e *Engine) Run() {
 
 func (e *Engine) persist() error {
 	e.saveErr = nil
-	if e.Store != nil {
-		e.saveErr = e.Store.SaveGame(e.State)
+	if e.Store == nil {
+		return nil
+	}
+	var also []string
+	if e.learner != nil {
+		query, err := learnerSQL(e.State.ID, *e.learner)
+		if err != nil {
+			e.saveErr = err
+			return err
+		}
+		also = append(also, query)
+	}
+	if e.saveErr = e.Store.SaveGame(e.State, also...); e.saveErr == nil {
+		e.learner = nil
 	}
 	return e.saveErr
 }
@@ -425,16 +441,23 @@ func (e *Engine) printSaveWarning() {
 
 // saveBeforeLeaving reports whether it is fine to quit: saved, or the player chose to lose the progress.
 func (e *Engine) saveBeforeLeaving(reader *bufio.Reader) bool {
+	e.retrySave(reader)
+	if e.saveErr == nil {
+		fmt.Println(TranslateText(e.State.Language, "Game Saved. Goodbye!"))
+	}
+	return true
+}
+
+// retrySave keeps trying until the game is saved, or the player or a closed input gives up.
+func (e *Engine) retrySave(reader *bufio.Reader) {
 	for e.persist() != nil {
 		e.printSaveWarning()
 		fmt.Print(tr(e.State.Language, "Press Enter to try again, or type quit to leave without saving: ", "Carrega em Enter para tentar de novo, ou escreve quit para sair sem gravar: "))
 		input, err := reader.ReadString('\n')
 		if err != nil || strings.TrimSpace(input) == "quit" {
-			return true
+			return
 		}
 	}
-	fmt.Println(TranslateText(e.State.Language, "Game Saved. Goodbye!"))
-	return true
 }
 
 func (e *Engine) refreshRoom() {

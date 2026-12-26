@@ -247,12 +247,12 @@ func CreateWorld() map[string]*Room {
 		Description: "A tall lighthouse with a beacon that cuts through storm clouds.",
 		Actions: []Action{
 			{ID: "climb", Description: "Climb the beacon stairs", Result: func(gs *GameState) string {
-				if !gs.Once("lighthouse") {
-					return "Waves and gulls. The supply cache is already empty."
-				}
-				if gs.HasMoonPearl && gs.HasSageBlessing {
+				if gs.HasSageBlessing && gs.Once("lighthouse_blessed") {
 					gs.SkillPoints += 10
 					return "From the beacon room you see every road you have walked. The wise man's words feel clearer now."
+				}
+				if !gs.Once("lighthouse") {
+					return "Waves and gulls. The supply cache is already empty."
 				}
 				gs.Gold += 40
 				return "You spot a hidden supply cache near the beacon and recover 40 gold."
@@ -296,6 +296,9 @@ func CreateWorld() map[string]*Room {
 
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The tide swallows your opening move.")...)
 				}
@@ -438,6 +441,9 @@ func CreateWorld() map[string]*Room {
 			{ID: "fight", Description: "Attack Giant", IsAvailable: func(gs *GameState) bool { return !gs.IsFrostGiantDead }, Result: func(gs *GameState) string {
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "You are frozen solid and lose your attack.")...)
 				}
@@ -548,6 +554,9 @@ func CreateWorld() map[string]*Room {
 			{ID: "fight_beast", Description: "Attack the Beast", IsAvailable: func(gs *GameState) bool { return !gs.IsBeastDead }, Result: func(gs *GameState) string {
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "You are stunned and cannot act.")...)
 				}
@@ -582,6 +591,9 @@ func CreateWorld() map[string]*Room {
 			{ID: "hit", Description: "Hit Troll", IsAvailable: func(gs *GameState) bool { return !gs.IsTrollDead }, Result: func(gs *GameState) string {
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The troll's blow leaves you unable to swing.")...)
 				}
@@ -631,6 +643,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The outer sentries hold the line and you lose your opening.")...)
 				}
@@ -671,6 +686,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The lair swarms you before you can swing.")...)
 				}
@@ -720,6 +738,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The alpha beast swats away your opening.")...)
 				}
@@ -751,6 +772,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The party loses the opening and the alpha beast snaps back.")...)
 				}
@@ -797,6 +821,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The static field overwhelms your opening.")...)
 				}
@@ -837,6 +864,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The shard waves distort your swing.")...)
 				}
@@ -886,6 +916,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The core rewrites your opening before you strike.")...)
 				}
@@ -917,6 +950,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The void core disrupts the coordinated strike.")...)
 				}
@@ -963,6 +999,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The ward freezes your opening.")...)
 				}
@@ -1003,6 +1042,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The glacier ward solidifies around your weapon.")...)
 				}
@@ -1052,6 +1094,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The Frost Wyrm coils around your opening.")...)
 				}
@@ -1083,6 +1128,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The Frost Wyrm freezes the coordinated strike in place.")...)
 				}
@@ -1129,6 +1177,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The dawn gate blinds your opening and you lose momentum.")...)
 				}
@@ -1169,6 +1220,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The burning dunes swallow your opening.")...)
 				}
@@ -1218,6 +1272,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The colossus blinds you before you can strike.")...)
 				}
@@ -1252,6 +1309,9 @@ func CreateWorld() map[string]*Room {
 				}
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "The colossus blinds the party's opening strike.")...)
 				}
@@ -1316,6 +1376,9 @@ func CreateWorld() map[string]*Room {
 			{ID: "attack", Description: "Strike with all your might", Result: func(gs *GameState) string {
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "Your body glitches and you lose your opening.")...)
 				}
@@ -1352,6 +1415,9 @@ func CreateWorld() map[string]*Room {
 			{ID: "coordinated_strike", Description: "Coordinated Strike (Party)", IsAvailable: func(gs *GameState) bool { return gs.PartySupport > 0 && !gs.Is1x1x1x1Dead }, Result: func(gs *GameState) string {
 				blocked := gs.PlayerCombatStatus == CombatStatusFreeze || gs.PlayerCombatStatus == CombatStatusStun
 				messages := TickCombatStatuses(gs)
+				if gs.IsGameOver {
+					return joinCombatMessages(messages...)
+				}
 				if blocked {
 					return joinCombatMessages(append(messages, "Your party loses the opening and 1x1x1x1 slips away.")...)
 				}

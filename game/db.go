@@ -180,6 +180,16 @@ CREATE INDEX IF NOT EXISTS idx_saves_online_id ON saves(online_id);
 `
 
 func (s *Store) ensureSchema() error {
+	// Back up an older save before anything in it changes.
+	missing, err := s.missingColumns()
+	if err != nil {
+		return err
+	}
+	if len(missing) > 0 {
+		if err := s.backup(); err != nil {
+			return fmt.Errorf("could not back up the save before upgrading it: %w", err)
+		}
+	}
 	if err := s.execSQL("CREATE TABLE IF NOT EXISTS saves (" + savesColumns + ");" + extraSchema); err != nil {
 		return err
 	}
@@ -193,23 +203,47 @@ func (s *Store) ensureSchema() error {
 	return s.execSQL(`UPDATE saves SET online_id = 'slot-' || id || '-' || lower(hex(randomblob(8))) WHERE online_id = '' OR online_id IS NULL;`)
 }
 
-// addMissingColumns upgrades a save from an older version, keeping a copy of the file as it was.
-func (s *Store) addMissingColumns() error {
+// missingColumns lists the column definitions an existing saves table lacks; none for a new file.
+func (s *Store) missingColumns() ([]string, error) {
 	rows, err := s.queryTableInfo()
-	if err != nil {
-		return err
+	if err != nil || len(rows) == 0 {
+		return nil, err
 	}
 	have := map[string]bool{}
 	for _, row := range rows {
 		have[strings.ToLower(row.Name)] = true
 	}
-	var alters []string
+	var missing []string
 	for _, line := range strings.Split(savesColumns, ",\n") {
 		definition := strings.TrimSpace(line)
-		name, kind, _ := strings.Cut(definition, " ")
-		if name == "" || have[name] {
-			continue
+		if name, _, _ := strings.Cut(definition, " "); name != "" && !have[name] {
+			missing = append(missing, definition)
 		}
+	}
+	return missing, nil
+}
+
+// backup writes a consistent copy of the database next to it, keeping any earlier copy.
+func (s *Store) backup() error {
+	path := s.path + ".bak"
+	if _, err := os.Stat(path); err == nil {
+		path = fmt.Sprintf("%s.%d.bak", s.path, time.Now().UnixNano())
+	}
+	if err := s.execSQL("VACUUM INTO " + sqliteString(path)); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
+}
+
+// addMissingColumns upgrades a save from an older version.
+func (s *Store) addMissingColumns() error {
+	missing, err := s.missingColumns()
+	if err != nil {
+		return err
+	}
+	var alters []string
+	for _, definition := range missing {
+		_, kind, _ := strings.Cut(definition, " ")
 		// SQLite cannot add a required column to existing rows without a value for them.
 		if strings.Contains(kind, "NOT NULL") && !strings.Contains(kind, "DEFAULT") {
 			if strings.HasPrefix(kind, "TEXT") {
@@ -223,13 +257,6 @@ func (s *Store) addMissingColumns() error {
 	if len(alters) == 0 {
 		return nil
 	}
-	data, err := os.ReadFile(s.path)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(s.path+".bak", data, 0o600); err != nil {
-		return fmt.Errorf("could not back up the save before upgrading it: %w", err)
-	}
 	return s.execSQL("BEGIN;" + strings.Join(alters, "") + "COMMIT;")
 }
 
@@ -241,16 +268,17 @@ func (s *Store) SetSetting(key, value string) error {
 	if key == "" {
 		return errors.New("setting key cannot be empty")
 	}
+	return s.execSQL(settingSQL(key, value))
+}
 
-	now := time.Now().Unix()
-	query := fmt.Sprintf(`
+func settingSQL(key, value string) string {
+	return fmt.Sprintf(`
 INSERT INTO app_settings (key, value, updated_at)
 VALUES (%s, %s, %d)
 ON CONFLICT(key) DO UPDATE SET
 	value = excluded.value,
 	updated_at = excluded.updated_at
-`, sqliteString(key), sqliteString(value), now)
-	return s.execSQL(query)
+`, sqliteString(key), sqliteString(value), time.Now().Unix())
 }
 
 func (s *Store) GetSetting(key string) (string, error) {
@@ -283,7 +311,8 @@ func (s *Store) DeleteSetting(key string) error {
 	return s.execSQL(fmt.Sprintf(`DELETE FROM app_settings WHERE key = %s;`, sqliteString(key)))
 }
 
-func (s *Store) SaveGame(gs *GameState) error {
+// SaveGame stores the character; any extra statements are committed together with it.
+func (s *Store) SaveGame(gs *GameState, also ...string) error {
 	if s == nil {
 		return errors.New("sqlite store is not initialized")
 	}
@@ -378,7 +407,7 @@ ON CONFLICT(id) DO UPDATE SET
 		boolToInt(gs.HasRuinsToken), boolToInt(gs.HasMoonCharm), boolToInt(gs.HasStarMap), boolToInt(gs.HasTriptychBlessing), boolToInt(gs.Is1x1x1x1Dead),
 		boolToInt(gs.HasSeenTutorial), gs.ConsecutiveWrongAnswers, gs.MillionairePoints, boolToInt(gs.LifelineAudienceUsed), boolToInt(gs.LifelineWiseManUsed), sqliteString(gs.MillionaireStreakID), sqliteString(gs.PlayerCombatStatus), gs.PlayerCombatTurns, sqliteString(gs.MonsterCombatStatus), gs.MonsterCombatTurns,
 		sqliteString(gs.OnlineID), sqliteString(mustJSON(gs.OnlineRelics)), gs.LastSeen, gs.ID, now, now, gs.LastNotificationSeen, sqliteString(gs.LastActionMessage), sqliteString(NormalizeLanguage(gs.Language)), sqliteString(mustJSON(gs.Flags)))
-	return s.execSQL(query)
+	return s.execSQL("BEGIN;" + strings.Join(append([]string{query}, also...), ";") + ";COMMIT;")
 }
 
 func (s *Store) LoadSave(slotID int) (*GameState, error) {
@@ -574,7 +603,7 @@ func (s *Store) queryRows(query string) ([]map[string]string, error) {
 }
 
 func recordToGameState(record sqliteSaveRecord) *GameState {
-	return &GameState{
+	gs := &GameState{
 		ID:                   record.ID,
 		PlayerName:           record.PlayerName,
 		CurrentRoomID:        record.CurrentRoomID,
@@ -624,6 +653,8 @@ func recordToGameState(record sqliteSaveRecord) *GameState {
 		LastActionMessage:    record.LastActionMessage,
 		LastSeen:             record.LastSeen,
 	}
+	gs.repair()
+	return gs
 }
 
 func sqliteString(value string) string {

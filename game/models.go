@@ -137,6 +137,23 @@ func (gs *GameState) EnsureOnlineID() {
 	gs.OnlineID = "slot-" + hex.EncodeToString(buf[:])
 }
 
+// repair gives fields an old save lacked the values a new character starts with.
+func (gs *GameState) repair() {
+	fresh := NewGameState(gs.ID, gs.PlayerName)
+	if gs.Level < 1 {
+		gs.Level = fresh.Level
+	}
+	if gs.RequiredXP < 1 {
+		gs.RequiredXP = fresh.RequiredXP
+	}
+	if gs.MaxHealth < 1 {
+		gs.MaxHealth = fresh.MaxHealth
+	}
+	if gs.BaseDamage < 1 {
+		gs.BaseDamage = fresh.BaseDamage
+	}
+}
+
 func (gs *GameState) ResetRun() {
 	if gs == nil {
 		return
@@ -205,7 +222,7 @@ func NormalizeLanguage(lang string) string {
 
 func (gs *GameState) CheckLevelUp() string {
 	msg := ""
-	for gs.Experience >= gs.RequiredXP {
+	for !gs.IsGameOver && gs.RequiredXP > 0 && gs.Experience >= gs.RequiredXP {
 		gs.Level++
 		gs.Experience -= gs.RequiredXP
 		gs.RequiredXP = int(float64(gs.RequiredXP) * 1.6)

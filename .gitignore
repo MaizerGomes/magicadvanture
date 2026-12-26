@@ -9,3 +9,4 @@ magicadventure-*
 *.exe
 homebrew-magicadvanture/
 server/.wrangler/
+*.bak

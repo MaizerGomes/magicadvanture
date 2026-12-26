@@ -170,11 +170,19 @@ func (s *Store) LoadLearner(slot int) Learner {
 }
 
 func (s *Store) SaveLearner(slot int, l Learner) error {
-	data, err := json.Marshal(l)
+	query, err := learnerSQL(slot, l)
 	if err != nil {
 		return err
 	}
-	return s.SetSetting(fmt.Sprintf("learn:%d", slot), string(data))
+	return s.execSQL(query)
+}
+
+func learnerSQL(slot int, l Learner) (string, error) {
+	data, err := json.Marshal(l)
+	if err != nil {
+		return "", err
+	}
+	return settingSQL(fmt.Sprintf("learn:%d", slot), string(data)), nil
 }
 
 // ForgetLearner clears the quiz history of a slot, for a new character.
