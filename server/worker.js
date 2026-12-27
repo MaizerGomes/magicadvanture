@@ -3,6 +3,8 @@ import { DurableObject } from "cloudflare:workers";
 // Keep in step with chatPhrases in game/online.go. Players can only send these, never free text.
 const PHRASES = 8;
 const ROOM = /^[a-z0-9_]{1,32}$/;
+// A family code is made by the game (never typed freely by a child): 8 letters and digits without look-alikes.
+const FAMILY = /^[A-HJ-NP-Z2-9]{8}$/;
 const QID = /^(t:[a-z]{2,20}|m:[+x-]:\d{1,2}:\d{1,2})$/;
 
 const json = (body, status = 200) => Response.json(body, { status });
@@ -33,6 +35,11 @@ export class World extends DurableObject {
       CREATE TABLE IF NOT EXISTS votes (qid TEXT, id TEXT, choice INTEGER, at INTEGER, PRIMARY KEY (qid, id));
       CREATE TABLE IF NOT EXISTS usage (key TEXT PRIMARY KEY, n INTEGER, at INTEGER);
     `);
+    // '' is the public world; anything else is a private family group.
+    for (const table of ["players", "says"]) {
+      const columns = this.sql.exec(`SELECT name FROM pragma_table_info('${table}')`).toArray().map((c) => c.name);
+      if (!columns.includes("family")) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN family TEXT NOT NULL DEFAULT ''`);
+    }
   }
 
   // Counts one use of key and says whether it is still within max.
@@ -52,6 +59,9 @@ export class World extends DurableObject {
     const secret = request.headers.get("X-Player") ?? "";
     if (secret.length < 16 || secret.length > 80) return json({ error: "no player" }, 401);
     const id = await sha(secret);
+    const code = request.headers.get("X-Family") ?? "";
+    if (code && !FAMILY.test(code)) return json({ error: "bad family code" }, 400);
+    const family = code ? await sha(`family:${code}`) : "";
 
     let body = {};
     if (request.method === "POST") {
@@ -62,14 +72,19 @@ export class World extends DurableObject {
 
     if (route === "POST /v1/beat") {
       if (!ROOM.test(body.room)) return json({ error: "bad room" }, 400);
-      this.sql.exec("INSERT OR REPLACE INTO players VALUES (?, ?, ?, ?)", id, nickname(id), body.room, now);
+      this.sql.exec("INSERT OR REPLACE INTO players (id, name, room, seen, family) VALUES (?, ?, ?, ?, ?)", id, nickname(id), body.room, now, family);
       this.sql.exec("DELETE FROM players WHERE seen < ?", now - 120_000);
       this.sql.exec("DELETE FROM says WHERE at < ?", now - 600_000);
+      // A family hears each other from anywhere; strangers only in the same place.
+      const messages = family
+        ? this.sql.exec("SELECT name, phrase, room, n FROM says WHERE family = ? AND id != ? ORDER BY n DESC LIMIT 6", family, id)
+        : this.sql.exec("SELECT name, phrase FROM says WHERE family = '' AND room = ? ORDER BY n DESC LIMIT 6", body.room);
       return json({
         week: weekKey(now),
         you: nickname(id),
-        players: this.sql.exec("SELECT name, room FROM players WHERE id != ? ORDER BY seen DESC LIMIT 20", id).toArray(),
-        messages: this.sql.exec("SELECT name, phrase FROM says WHERE room = ? ORDER BY n DESC LIMIT 6", body.room).toArray().reverse(),
+        family: family !== "",
+        players: this.sql.exec("SELECT name, room FROM players WHERE family = ? AND id != ? ORDER BY seen DESC LIMIT 20", family, id).toArray(),
+        messages: messages.toArray().reverse(),
       });
     }
 
@@ -77,7 +92,7 @@ export class World extends DurableObject {
       const p = body.phrase;
       if (!ROOM.test(body.room) || !Number.isInteger(p) || p < 0 || p >= PHRASES) return json({ error: "bad message" }, 400);
       if (!this.allow(`say:${id}:${Math.floor(now / 60_000)}`, 10, now)) return json({ error: "slow down" }, 429);
-      this.sql.exec("INSERT INTO says (id, name, room, phrase, at) VALUES (?, ?, ?, ?, ?)", id, nickname(id), body.room, p, now);
+      this.sql.exec("INSERT INTO says (id, name, room, phrase, at, family) VALUES (?, ?, ?, ?, ?, ?)", id, nickname(id), body.room, p, now, family);
       return json({ ok: true });
     }
 

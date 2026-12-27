@@ -20,6 +20,11 @@ const DefaultServerURL = "https://magicadventure.ekutivasolutions.workers.dev"
 
 const onlineSecretKey = "online_secret"
 
+const familyKey = "family_code"
+
+// familyAlphabet leaves out look-alikes; server/worker.js and the mobile app accept the same codes.
+const familyAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
 // chatPhrases are the only things one player can say to another. Keep the count in step with server/worker.js.
 var chatPhrases = [][2]string{
 	{"Hello!", "Olá!"},
@@ -35,6 +40,8 @@ var chatPhrases = [][2]string{
 type OnlineService struct {
 	base   string
 	secret string
+	family string // empty: the public world
+	store  *Store
 	client *http.Client
 }
 
@@ -46,11 +53,13 @@ type OnlinePlayer struct {
 type RoomMessage struct {
 	Name   string `json:"name"`
 	Phrase int    `json:"phrase"`
+	Room   string `json:"room"` // only in a family
 }
 
 type RoomState struct {
 	Week     string         `json:"week"`
-	You      string         `json:"you"` // the name other players see
+	You      string         `json:"you"`    // the name other players see
+	Family   bool           `json:"family"` // the server kept this to the family
 	Players  []OnlinePlayer `json:"players"`
 	Messages []RoomMessage  `json:"messages"`
 }
@@ -90,7 +99,8 @@ func InitOnline(store *Store) *OnlineService {
 		}
 	}
 
-	o := &OnlineService{base: base, secret: secret, client: &http.Client{Timeout: 3 * time.Second}}
+	family, _ := store.GetSetting(familyKey)
+	o := &OnlineService{base: base, secret: secret, family: family, store: store, client: &http.Client{Timeout: 3 * time.Second}}
 	if o.call("GET", "/v1/health", nil, nil) != nil {
 		return nil
 	}
@@ -118,6 +128,9 @@ func (o *OnlineService) call(method, path string, in, out any) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Player", o.secret)
+	if o.family != "" {
+		req.Header.Set("X-Family", o.family)
+	}
 
 	resp, err := o.client.Do(req)
 	if err != nil {
@@ -146,10 +159,19 @@ func (o *OnlineService) call(method, path string, in, out any) error {
 func (o *OnlineService) Beat(gs *GameState) (RoomState, error) {
 	var state RoomState
 	err := o.call("POST", "/v1/beat", map[string]any{"room": gs.CurrentRoomID}, &state)
+	// A server that does not know about families would answer with strangers: show none of them.
+	if o != nil && o.family != "" && !state.Family {
+		state.Players, state.Messages = nil, nil
+	}
 	return state, err
 }
 
 func (o *OnlineService) Say(gs *GameState, phrase int) error {
+	if o != nil && o.family != "" {
+		if state, err := o.Beat(gs); err != nil || !state.Family {
+			return errors.New("the service cannot keep this in the family yet")
+		}
+	}
 	return o.call("POST", "/v1/say", map[string]any{"room": gs.CurrentRoomID, "phrase": phrase}, nil)
 }
 
@@ -185,4 +207,39 @@ func (o *OnlineService) AskWiseMan(gs *GameState, question string) (string, erro
 		err = errors.New("the wise man stayed silent")
 	}
 	return out.Reply, err
+}
+
+// Family returns the family code, or "" in the public world.
+func (o *OnlineService) Family() string {
+	if o == nil {
+		return ""
+	}
+	return o.family
+}
+
+// SetFamily joins a family by its code; "" goes back to the public world.
+func (o *OnlineService) SetFamily(code string) error {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if code != "" && (len(code) != 8 || strings.Trim(code, familyAlphabet) != "") {
+		return errors.New("a family code has 8 letters and numbers")
+	}
+	if o.store != nil {
+		if err := o.store.SetSetting(familyKey, code); err != nil {
+			return err
+		}
+	}
+	o.family = code
+	return nil
+}
+
+// NewFamilyCode makes a code nobody will guess.
+func NewFamilyCode() (string, error) {
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	for i, b := range buf {
+		buf[i] = familyAlphabet[int(b)%len(familyAlphabet)] // 32 letters, so no bias
+	}
+	return string(buf), nil
 }

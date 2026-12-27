@@ -27,6 +27,8 @@ A terminal RPG built in Go, created by Dante Gomes. It runs offline and in Engli
 
 ---
 
+**Family code.** Under *Chat*, choose *Family code* to make or type an 8-character code. Players with the same code, here or in the mobile game, see only each other and hear each other's ready-made phrases from anywhere. Deploy `server/` before releasing a client that has it.
+
 ## Quick Install
 
 ```bash

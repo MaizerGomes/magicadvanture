@@ -499,7 +499,11 @@ func (e *Engine) printRoom() {
 	}
 	for _, m := range e.room.Messages {
 		if m.Phrase >= 0 && m.Phrase < len(chatPhrases) {
-			fmt.Printf("%s: %s\n", m.Name, tr(lang, chatPhrases[m.Phrase][0], chatPhrases[m.Phrase][1]))
+			where := ""
+			if m.Room != "" {
+				where = " (" + TranslateRoomName(lang, m.Room) + ")"
+			}
+			fmt.Printf("%s%s: %s\n", m.Name, where, tr(lang, chatPhrases[m.Phrase][0], chatPhrases[m.Phrase][1]))
 		}
 	}
 }
@@ -508,6 +512,39 @@ func (e *Engine) buildOnlineSections(reader *bufio.Reader) []MenuSection {
 	if !e.Online.Enabled() {
 		return nil
 	}
+	family := Action{ID: "family", Description: tr(e.State.Language, "Family code", "Código de família"), Result: func(gs *GameState) string {
+		if code := e.Online.Family(); code != "" {
+			fmt.Printf("%s: %s\n", tr(gs.Language, "Your family code", "O teu código de família"), code)
+		}
+		fmt.Println(tr(gs.Language, "1) Make a new code\n2) Type a family code\n3) Play with everyone", "1) Criar um código novo\n2) Escrever um código de família\n3) Jogar com toda a gente"))
+		fmt.Print(tr(gs.Language, "Select: ", "Escolhe: "))
+		input, _ := reader.ReadString('\n')
+		var code string
+		switch strings.TrimSpace(input) {
+		case "1":
+			made, err := NewFamilyCode()
+			if err != nil {
+				return tr(gs.Language, "Could not make a code.", "Não foi possível criar um código.")
+			}
+			code = made
+		case "2":
+			fmt.Print(tr(gs.Language, "Code: ", "Código: "))
+			typed, _ := reader.ReadString('\n')
+			if code = strings.TrimSpace(typed); code == "" {
+				return ""
+			}
+		case "3":
+		default:
+			return ""
+		}
+		if err := e.Online.SetFamily(code); err != nil {
+			return tr(gs.Language, "A family code has 8 letters and numbers.", "Um código de família tem 8 letras e números.")
+		}
+		if code == "" {
+			return tr(gs.Language, "You are playing with everyone.", "Estás a jogar com toda a gente.")
+		}
+		return fmt.Sprintf("%s: %s", tr(gs.Language, "Only your family now. Share this code", "Agora só a tua família. Partilha este código"), e.Online.Family())
+	}}
 	return []MenuSection{{Title: "Chat", Actions: []Action{{
 		ID:          "chat",
 		Description: tr(e.State.Language, "Say something", "Dizer alguma coisa"),
@@ -526,7 +563,7 @@ func (e *Engine) buildOnlineSections(reader *bufio.Reader) []MenuSection {
 			}
 			return tr(gs.Language, "Message sent!", "Mensagem enviada!")
 		},
-	}}}}
+	}, family}}}
 }
 
 func (e *Engine) buildSupportSections(reader *bufio.Reader) []MenuSection {
