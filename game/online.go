@@ -99,7 +99,10 @@ func InitOnline(store *Store) *OnlineService {
 		}
 	}
 
-	family, _ := store.GetSetting(familyKey)
+	family, err := store.GetSetting(familyKey)
+	if err != nil { // never fall back to the public world when a family may be set
+		return nil
+	}
 	o := &OnlineService{base: base, secret: secret, family: family, store: store, client: &http.Client{Timeout: 3 * time.Second}}
 	if o.call("GET", "/v1/health", nil, nil) != nil {
 		return nil
