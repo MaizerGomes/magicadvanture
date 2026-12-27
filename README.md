@@ -33,8 +33,7 @@ A terminal RPG built in Go, created by Dante Gomes. It runs offline and in Engli
 
 ```bash
 # macOS / Linux
-brew tap MaizerGomes/magicadvanture
-brew install magicadventure
+brew install MaizerGomes/magicadvanture/magicadventure
 ```
 
 Or [download a binary](https://github.com/MaizerGomes/magicadvanture/releases) directly.
